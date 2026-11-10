@@ -158,6 +158,27 @@ func (f Filter) ActiveCount() int {
 	return n
 }
 
+// TextFilterCount conta só os filtros que ficam atrás do "Mais filtros".
+// Status e ordenação têm barra própria, então não entram na conta do badge.
+func (f Filter) TextFilterCount() int {
+	n := 0
+	for _, v := range []string{f.Query, f.Genre, f.Director, f.Actor, f.Country, f.Language} {
+		if v != "" {
+			n++
+		}
+	}
+	if f.YearFrom > 0 {
+		n++
+	}
+	if f.YearTo > 0 {
+		n++
+	}
+	if f.MinRating > 0 {
+		n++
+	}
+	return n
+}
+
 func (f Filter) Normalize() Filter {
 	if f.Limit <= 0 {
 		f.Limit = DefaultLimit

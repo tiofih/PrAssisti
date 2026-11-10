@@ -97,6 +97,14 @@ type sortOption struct {
 	Active bool
 }
 
+// statusOption é um chip da barra: link que troca só o status.
+type statusOption struct {
+	Value  string
+	Label  string
+	URL    string
+	Active bool
+}
+
 type pageData struct {
 	T      func(string) string
 	Locale string
@@ -109,6 +117,8 @@ type pageData struct {
 	Filter            catalog.Filter
 	Filtered          bool
 	ActiveFilterCount int
+	TextFilterCount   int
+	StatusChips       []statusOption
 	HasCrewFilter     bool // diretor/ator: abre o "Mais filtros" sozinho
 	Genres            []string
 	Sorts             []sortOption
@@ -410,6 +420,8 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 		Filter:            norm,
 		Filtered:          norm.ActiveCount() > 0,
 		ActiveFilterCount: norm.ActiveCount(),
+		TextFilterCount:   norm.TextFilterCount(),
+		StatusChips:       s.statusChips(locale, r, norm.Status),
 		HasCrewFilter:     norm.Director != "" || norm.Actor != "",
 		Genres:            genres,
 		Sorts:             s.sortOptions(locale, r, norm.Sort),
@@ -427,6 +439,20 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "movies", data)
 }
 
+// statusChips monta a barra de status como links: um clique filtra, sem
+// precisar de submit nem JS, e os demais filtros são preservados.
+func (s *Server) statusChips(locale string, r *http.Request, current string) []statusOption {
+	chips := []statusOption{{Value: "", Label: s.bundle.T(locale, "filter.status_all")}}
+	for _, st := range catalog.Statuses() {
+		chips = append(chips, statusOption{Value: st, Label: s.bundle.T(locale, "status."+st)})
+	}
+	for i := range chips {
+		chips[i].URL = withOptionalQuery(r, "status", chips[i].Value)
+		chips[i].Active = chips[i].Value == current
+	}
+	return chips
+}
+
 // sortOptions monta o controle de ordenação: links que preservam os filtros.
 func (s *Server) sortOptions(locale string, r *http.Request, current string) []sortOption {
 	options := []sortOption{
@@ -441,6 +467,21 @@ func (s *Server) sortOptions(locale string, r *http.Request, current string) []s
 		options[i].Active = options[i].Value == current
 	}
 	return options
+}
+
+// withOptionalQuery como withQuery, mas remove o parâmetro quando o valor é
+// vazio (ex.: voltar para "Todos" os status).
+func withOptionalQuery(r *http.Request, key, value string) string {
+	if value == "" {
+		q := r.URL.Query()
+		q.Del(key)
+		q.Del("page")
+		if len(q) == 0 {
+			return "/movies"
+		}
+		return "/movies?" + q.Encode()
+	}
+	return withQuery(r, key, value)
 }
 
 // withQuery troca um parâmetro mantendo o resto da URL (e volta para a

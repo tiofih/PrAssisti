@@ -325,77 +325,10 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
   padding-top: 0.25rem;
 }
 
-.filter-panel { margin-bottom: clamp(20px, 3vw, 32px); }
-
-/* O toggle é um checkbox (sem JS): no celular os filtros começam recolhidos
-   para o primeiro pôster subir; no desktop o rótulo some e o painel fica
-   sempre aberto. */
-.filter-toggle {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-}
-.filter-toggle__btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 40px;
-  margin-bottom: 0.75rem;
-  padding: 0 0.85rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  font-size: var(--step--1);
-  color: var(--muted);
-  cursor: pointer;
-  list-style: none;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-.filter-toggle__btn:hover { border-color: var(--faint); color: var(--text); }
-.filter-toggle__icon { display: inline-flex; color: var(--faint); }
-.filter-toggle:checked + .filter-toggle__btn { color: var(--text); border-color: var(--faint); }
-.filter-toggle__count {
-  min-width: 18px;
-  padding: 0 0.3rem;
-  border-radius: 99px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 0.6875rem;
-  font-weight: 700;
-  line-height: 18px;
-  text-align: center;
-}
-.filter-toggle__btn::after {
-  content: "▾";
-  font-size: 0.7rem;
-  transition: transform 140ms ease;
-}
-.filter-toggle:checked + .filter-toggle__btn::after { transform: rotate(180deg); }
-.filter-toggle:focus-visible + .filter-toggle__btn {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: var(--radius);
-}
-.filter-panel__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-/* Desktop: o painel está sempre aberto, então o toggle não existe — some do
-   DOM visual e da ordem de tabulação. */
-@media (min-width: 561px) {
-  .filter-toggle, .filter-toggle__btn { display: none; }
-}
-@media (max-width: 560px) {
-  .filter-toggle:not(:checked) ~ .filters { display: none; }
-}
-
 .filters {
   display: grid;
   gap: 0.75rem;
+  margin-top: 0.85rem;
   padding: 1rem;
   background: var(--surface);
   border: 1px solid var(--line-soft);
@@ -418,23 +351,6 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
   .filters__row button, .filters__row .btn { flex: 1 1 100%; }
 }
 
-/* "Mais filtros": diretor e ator são ocasionais, não ficam à vista. */
-.more-filters { border-top: 1px solid var(--line-soft); padding-top: 0.75rem; }
-.more-filters > summary {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 32px;
-  cursor: pointer;
-  list-style: none;
-  font-size: var(--step--1);
-  color: var(--muted);
-}
-.more-filters > summary::-webkit-details-marker { display: none; }
-.more-filters > summary::after { content: "▾"; font-size: 0.7rem; }
-.more-filters[open] > summary::after { transform: rotate(180deg); }
-.more-filters[open] > summary { margin-bottom: 0.6rem; }
-
 .toolbar {
   display: flex;
   gap: 0.75rem;
@@ -449,21 +365,7 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
 .toolbar button { flex: none; white-space: nowrap; }
 @media (max-width: 560px) {
   /* "Mais filtros": diretor e ator são ocasionais, não ficam à vista. */
-.more-filters { border-top: 1px solid var(--line-soft); padding-top: 0.75rem; }
-.more-filters > summary {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 32px;
-  cursor: pointer;
-  list-style: none;
-  font-size: var(--step--1);
-  color: var(--muted);
-}
-.more-filters > summary::-webkit-details-marker { display: none; }
-.more-filters > summary::after { content: "▾"; font-size: 0.7rem; }
-.more-filters[open] > summary::after { transform: rotate(180deg); }
-.more-filters[open] > summary { margin-bottom: 0.6rem; }
+
 
 .toolbar { flex-direction: column; align-items: stretch; }
 }
@@ -480,87 +382,104 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
   font-size: var(--step--1);
 }
 
-/* ---------- controles de lista: filtros (chips) e ordenação ---------- */
+/* ---------- barra de controles: status + ordenação + mais filtros ---------- */
 
-.chips {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.chips > legend {
-  padding: 0;
-  margin-bottom: 0.4rem;
-  font-size: var(--step--1);
-  color: var(--muted);
-}
-.chips__row {
+.catalog-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  padding-bottom: 0.85rem;
+  margin-bottom: clamp(16px, 2.5vw, 24px);
+  border-bottom: 1px solid var(--line-soft);
 }
-.chip__input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
 }
 .chip {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
+  min-height: 34px;
   padding: 0 0.8rem;
   border: 1px solid var(--line);
   border-radius: 99px;
   font-size: var(--step--1);
   color: var(--muted);
-  cursor: pointer;
+  text-decoration: none;
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
-.chip:hover { border-color: var(--faint); color: var(--text); }
-.chip__input:checked + .chip {
+.chip:hover { border-color: var(--faint); color: var(--text); text-decoration: none; }
+.chip[aria-current="true"] {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
   font-weight: 600;
 }
-.chip__input:focus-visible + .chip {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 
-/* Ordenação: ícones como atalho, com o rótulo aparecendo só na opção ativa —
-   assim a ordem vigente nunca fica implícita. */
+/* Ordenação: só ícone, com o nome no tooltip (title) e no aria-label. */
 .sort {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  padding-bottom: 0.75rem;
-  margin-bottom: clamp(16px, 2.5vw, 24px);
-  border-bottom: 1px solid var(--line-soft);
+  gap: 0.1rem;
+}
+/* O divisor só faz sentido quando os chips cabem na mesma linha. */
+@media (min-width: 640px) {
+  .sort { padding-left: 0.9rem; border-left: 1px solid var(--line-soft); }
 }
 .sort__item {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  min-height: 36px;
-  padding: 0 0.6rem;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
   border: 1px solid transparent;
   border-radius: var(--radius);
   color: var(--muted);
-  text-decoration: none;
-  font-size: var(--step--1);
-  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
-.sort__item:hover { background: var(--surface); color: var(--text); }
+.sort__item:hover { background: var(--surface-2); color: var(--text); }
 .sort__item[aria-current="true"] {
   color: var(--accent);
   border-color: var(--line);
   background: var(--surface);
 }
-.sort__item[aria-current="true"] .sort__label { display: inline; }
-.sort__label { display: none; }
 .sort__glyph { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.02em; }
+
+.more-panel { margin-left: auto; }
+.more-panel[open] { flex: 1 0 100%; margin-left: 0; }
+.more-panel__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 36px;
+  padding: 0 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: var(--step--1);
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+  transition: border-color 120ms ease, color 120ms ease;
+}
+.more-panel__toggle::-webkit-details-marker { display: none; }
+.more-panel__toggle:hover { border-color: var(--faint); color: var(--text); }
+.more-panel[open] .more-panel__toggle { color: var(--text); border-color: var(--faint); }
+.more-panel__toggle::after { content: "▾"; font-size: 0.7rem; }
+.more-panel[open] .more-panel__toggle::after { transform: rotate(180deg); }
+.more-panel__icon { display: inline-flex; color: var(--faint); }
+.filter-count {
+  min-width: 18px;
+  padding: 0 0.3rem;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
 
 /* ---------- grid de pôsteres ---------- */
 
