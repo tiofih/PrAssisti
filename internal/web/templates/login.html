@@ -10,8 +10,8 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <title>{{call .T "login.title"}} — {{call .T "app.title"}}</title>
 </head>
-<body class="auth">
-  <form class="auth__card" method="post" action="/login">
+<body>
+  <main class="auth"><form class="auth__card" method="post" action="/login">
     <div>
       <p class="eyebrow">{{call .T "app.title"}}</p>
       <h1>{{call .T "login.title"}}</h1>
@@ -31,7 +31,7 @@
       <input id="l-pass" name="password" type="password" autocomplete="current-password" required>
     </div>
     <button type="submit" class="btn--primary">{{call .T "login.submit"}}</button>
-  </form>
+  </form></main>
   {{template "foot" .}}
 </body>
 </html>
