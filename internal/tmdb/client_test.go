@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestSearchUsesPortuguese(t *testing.T) {
@@ -43,5 +45,20 @@ func TestGetErrorStatus(t *testing.T) {
 	c.BaseURL = srv.URL
 	if _, err := c.Get(context.Background(), 1); err == nil {
 		t.Fatal("esperava erro para status 401")
+	}
+}
+
+func TestGetErrorRedactsAPIKey(t *testing.T) {
+	c := &Client{
+		APIKey:  "segredo-123",
+		BaseURL: "http://127.0.0.1:1", // porta fechada: erro de dial com a URL
+		HTTP:    &http.Client{Timeout: time.Second},
+	}
+	_, err := c.Get(context.Background(), 1)
+	if err == nil {
+		t.Fatal("esperava erro de rede")
+	}
+	if strings.Contains(err.Error(), "segredo-123") {
+		t.Fatalf("api_key vazou na mensagem: %v", err)
 	}
 }

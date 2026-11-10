@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	"github.com/tiofih/PrAssisti/internal/auth"
 	"github.com/tiofih/PrAssisti/internal/catalog"
 	"github.com/tiofih/PrAssisti/internal/i18n"
+	"github.com/tiofih/PrAssisti/internal/tmdb"
 )
 
 type fakeCatalog struct {
@@ -108,6 +110,20 @@ func (f *fakeCatalog) MoveQueueItem(_ context.Context, _, _ int64, dir int) erro
 
 func (f *fakeCatalog) Stats(context.Context, int64) (catalog.Stats, error) {
 	return f.statData, f.err
+}
+
+type fakeSearch struct {
+	results []tmdb.Movie
+	movie   tmdb.Movie
+	err     error
+}
+
+func (f fakeSearch) Search(context.Context, string, int) ([]tmdb.Movie, error) {
+	return f.results, f.err
+}
+
+func (f fakeSearch) Get(context.Context, int64) (tmdb.Movie, error) {
+	return f.movie, f.err
 }
 
 func newServer(t *testing.T, cat Catalog) *Server {
@@ -662,5 +678,49 @@ func TestQueuePageHasDragHandles(t *testing.T) {
 	}
 	if !strings.Contains(body, `/queue/reorder`) {
 		t.Fatalf("fila sem endpoint de reordenação")
+	}
+}
+
+func TestNewPageRendersTMDBResults(t *testing.T) {
+	// Regressão: dentro de {{range .Results}} o "." é o filme, não a página —
+	// {{call .T ...}} derrubava a renderização justamente quando havia resultado.
+	fake := &fakeCatalog{}
+	srv := newServer(t, fake)
+	srv.search = fakeSearch{results: []tmdb.Movie{{ID: 446159, Title: "Bacurau", ReleaseDate: "2019-08-29"}}}
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/new?q=bacurau", nil))
+	body := rec.Body.String()
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if !strings.Contains(body, `name="tmdb_id" value="446159"`) || !strings.Contains(body, "Bacurau") {
+		t.Fatalf("resultado do TMDB não renderizado:\n%s", body)
+	}
+	if !strings.Contains(body, "Usar") {
+		t.Fatalf("botão de ação sem tradução")
+	}
+	if strings.Contains(body, "can't evaluate field") {
+		t.Fatalf("erro de template vazou para a página")
+	}
+}
+
+func TestHandlerErrorDoesNotLeakInternals(t *testing.T) {
+	fake := &fakeCatalog{err: errors.New("pq: password authentication failed for user \"backlog\"")}
+	srv := newServer(t, fake)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/movies/1/state",
+		strings.NewReader("status=watched&rating=9"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	srv.Routes().ServeHTTP(rec, req)
+
+	body := rec.Body.String()
+	if strings.Contains(body, "password authentication") || strings.Contains(body, "pq:") {
+		t.Fatalf("erro interno vazou para o cliente:\n%s", body)
+	}
+	if !strings.Contains(body, "Não deu para concluir") {
+		t.Fatalf("esperava mensagem genérica:\n%s", body)
 	}
 }

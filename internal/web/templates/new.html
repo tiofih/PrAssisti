@@ -33,7 +33,7 @@
             <form method="post" action="/movies">
               <input type="hidden" name="tmdb_id" value="{{.ID}}">
               <span class="results__title">{{.Title}}{{if .ReleaseDate}} <span class="results__year">{{.ReleaseDate}}</span>{{end}}</span>
-              <button type="submit" class="ghost">{{call .T "form.use"}}</button>
+              <button type="submit" class="ghost">{{call $.T "form.use"}}</button>
             </form>
           </li>
         {{end}}

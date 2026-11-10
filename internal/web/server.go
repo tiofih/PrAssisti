@@ -968,7 +968,8 @@ func negotiateLanguage(header string) string {
 	return ""
 }
 
-// errText traduz erros de validação conhecidos; mantém o resto como veio.
+// errText traduz erros de validação conhecidos. O resto vira uma mensagem
+// genérica: o texto cru pode vazar caminho, SQL ou api_key para a página.
 func (s *Server) errText(locale string, err error) string {
 	var key string
 	switch {
@@ -985,7 +986,8 @@ func (s *Server) errText(locale string, err error) string {
 	case errors.Is(err, catalog.ErrInvalidRating):
 		key = "val.rating"
 	default:
-		return err.Error()
+		slog.Error("handler error", "error", err, "locale", locale)
+		return s.bundle.T(locale, "err.generic")
 	}
 	return s.bundle.T(locale, key)
 }

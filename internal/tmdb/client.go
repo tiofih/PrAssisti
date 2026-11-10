@@ -3,10 +3,12 @@ package tmdb
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -65,6 +67,18 @@ func (c *Client) Get(ctx context.Context, id int64) (Movie, error) {
 	return out, nil
 }
 
+// redact troca a api_key por *** em qualquer mensagem de erro.
+func (c *Client) redact(err error) error {
+	if err == nil || c.APIKey == "" {
+		return err
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, c.APIKey) {
+		return err
+	}
+	return errors.New(strings.ReplaceAll(msg, c.APIKey, "***"))
+}
+
 func (c *Client) get(ctx context.Context, path string, values url.Values, out any) error {
 	values.Set("api_key", c.APIKey)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+path+"?"+values.Encode(), nil)
@@ -73,7 +87,9 @@ func (c *Client) get(ctx context.Context, path string, values url.Values, out an
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return fmt.Errorf("do request: %w", err)
+		// *url.Error imprime a URL inteira, e a api_key vai nela: sem redigir,
+		// a chave aparece no log e na mensagem mostrada ao usuário.
+		return fmt.Errorf("do request: %w", c.redact(err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {

@@ -5,6 +5,7 @@ package catalog
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -13,6 +14,26 @@ import (
 
 	"github.com/tiofih/PrAssisti/internal/db"
 )
+
+// resetSequences devolve cada BIGSERIAL ao topo real da tabela. Os testes
+// inserem ids explícitos, o que deixa o sequence atrás: o próximo INSERT de
+// quem usar este banco depois (o app, por exemplo) morre em "duplicate key
+// value violates unique constraint".
+func resetSequences(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	for _, table := range []string{"movies", "users", "genres", "people"} {
+		query := fmt.Sprintf(
+			`SELECT setval(pg_get_serial_sequence('%s', 'id'), COALESCE((SELECT MAX(id) FROM %s), 0) + 1, false)`,
+			table, table)
+		if _, err := pool.Exec(ctx, query); err != nil {
+			// Errorf, não Fatalf: em defer, Fatalf cancelaria o pool.Close().
+			t.Errorf("reset sequence de %s: %v", table, err)
+		}
+	}
+}
 
 func TestStoreAgainstPostgres(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
@@ -27,6 +48,7 @@ func TestStoreAgainstPostgres(t *testing.T) {
 		t.Fatalf("pool: %v", err)
 	}
 	defer pool.Close()
+	defer resetSequences(t, pool)
 
 	if err := db.Migrate(ctx, pool); err != nil {
 		t.Fatalf("migrate: %v", err)
@@ -82,6 +104,7 @@ func TestStoreCRUD(t *testing.T) {
 		t.Fatalf("pool: %v", err)
 	}
 	defer pool.Close()
+	defer resetSequences(t, pool)
 	if err := db.Migrate(ctx, pool); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
@@ -135,6 +158,7 @@ func TestStoreQueue(t *testing.T) {
 		t.Fatalf("pool: %v", err)
 	}
 	defer pool.Close()
+	defer resetSequences(t, pool)
 	if err := db.Migrate(ctx, pool); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
@@ -199,6 +223,7 @@ func TestStoreStats(t *testing.T) {
 		t.Fatalf("pool: %v", err)
 	}
 	defer pool.Close()
+	defer resetSequences(t, pool)
 	if err := db.Migrate(ctx, pool); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
@@ -247,6 +272,7 @@ func TestGenresAndFiltersAgainstPostgres(t *testing.T) {
 		t.Fatalf("pool: %v", err)
 	}
 	defer pool.Close()
+	defer resetSequences(t, pool)
 	if err := db.Migrate(ctx, pool); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
@@ -311,6 +337,7 @@ func TestQueueOrderingAgainstPostgres(t *testing.T) {
 		t.Fatalf("pool: %v", err)
 	}
 	defer pool.Close()
+	defer resetSequences(t, pool)
 	if err := db.Migrate(ctx, pool); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
