@@ -19,6 +19,9 @@ func TestRepositoryImportAndExport(t *testing.T) {
 	if url == "" {
 		t.Skip("TEST_DATABASE_URL não definido")
 	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
@@ -124,6 +127,9 @@ func TestRepositoryListIndex(t *testing.T) {
 	if url == "" {
 		t.Skip("TEST_DATABASE_URL não definido")
 	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
@@ -175,6 +181,9 @@ func TestConflictResolution(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
 		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
