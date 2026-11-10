@@ -1,0 +1,54 @@
+{{define "head"}}
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#171512">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <title>{{if .Title}}{{.Title}} — {{end}}{{call .T "app.title"}}</title>
+{{end}}
+
+{{define "nav"}}
+  <a class="skip" href="#main">{{call .T "nav.skip"}}</a>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="wordmark" href="/movies" {{if eq .Nav "movies"}}aria-current="page"{{end}}>{{call .T "app.title"}}</a>
+      <nav class="site-nav" aria-label="{{call .T "nav.main"}}">
+        <a href="/movies" {{if eq .Nav "movies"}}aria-current="page"{{end}}>{{call .T "nav.movies"}}</a>
+        <a href="/queue" {{if eq .Nav "queue"}}aria-current="page"{{end}}>{{call .T "nav.queue"}}</a>
+        <a href="/stats" {{if eq .Nav "stats"}}aria-current="page"{{end}}>{{call .T "stats.title"}}</a>
+        <a href="/movies/new" {{if eq .Nav "new"}}aria-current="page"{{end}}>{{call .T "nav.new"}}</a>
+      </nav>
+      <div class="site-header__tools">
+        <div class="lang">
+          <a href="/lang/pt-BR" {{if eq .Locale "pt-BR"}}aria-current="true"{{end}} lang="pt-BR">PT</a>
+          <span aria-hidden="true">/</span>
+          <a href="/lang/en" {{if eq .Locale "en"}}aria-current="true"{{end}} lang="en">EN</a>
+        </div>
+        <form method="post" action="/logout">
+          <button class="logout-btn ghost" type="submit">{{call .T "nav.logout"}}</button>
+        </form>
+      </div>
+    </div>
+  </header>
+{{end}}
+
+{{define "flash"}}
+  {{if .Flash}}
+    <output class="flash" role="status">
+      <span>{{.Flash}}</span>
+      {{if .FlashUndo}}
+        <form method="post" action="/movies/{{.FlashUndo}}/queue">
+          <input type="hidden" name="kind" value="{{.FlashKind}}">
+          <button type="submit" class="btn--primary">{{call .T "flash.undo"}}</button>
+        </form>
+      {{end}}
+    </output>
+  {{end}}
+{{end}}
+
+{{define "foot"}}
+  <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js') }</script>
+{{end}}
+
+{{define "app-head"}}{{template "head" .}}{{end}}

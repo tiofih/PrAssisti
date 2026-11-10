@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -53,6 +54,16 @@ var templateFS embed.FS
 //go:embed static/*
 var staticFS embed.FS
 
+// staticRoot expõe internal/web/static em /static/. O embed é fixo, então a
+// falha só seria possível no build.
+var staticRoot = func() fs.FS {
+	sub, err := fs.Sub(staticFS, "static")
+	if err != nil {
+		panic(err)
+	}
+	return sub
+}()
+
 type Server struct {
 	cat           Catalog
 	search        Searcher
@@ -73,24 +84,53 @@ type ctxKey int
 const userIDKey ctxKey = 1
 
 type pageData struct {
-	T        func(string) string
-	Locale   string
-	UserID   int64
-	Movies   []catalog.Movie
-	Current  []catalog.QueueItem
-	Backup   []catalog.QueueItem
-	Stats    catalog.Stats
+	T      func(string) string
+	Locale string
+	UserID int64
+
+	Title string // prefixo de <title>; vazio usa só o nome do app
+	Nav   string // página atual para aria-current na nav
+
+	Movies           []catalog.Movie
+	Filter           catalog.Filter
+	Page             int
+	HasPrev, HasNext bool
+	PrevURL, NextURL string
+
+	Current []catalog.QueueItem
+	Backup  []catalog.QueueItem
+
+	Stats     catalog.Stats
+	MaxDecade int
+	MaxKind   int
+	MaxRating int
+
 	Movie    catalog.Movie
-	Filter   catalog.Filter
 	Form     catalog.MovieInput
 	Results  []tmdb.Movie
 	Query    string
 	Error    string
 	Statuses []string
+
+	Flash     string
+	FlashUndo int64
+	FlashKind string
 }
 
 func New(cat Catalog, search Searcher, bundle *i18n.Bundle, defaultLocale string, userID int64, posterDir string, authStore Authenticator, cookieSecure bool) (*Server, error) {
-	tpl, err := template.ParseFS(templateFS, "templates/*.html")
+	tpl, err := template.New("").Funcs(template.FuncMap{
+		// pct devolve a largura relativa de uma barra de estatística.
+		"pct": func(n, max int) int {
+			if max <= 0 || n <= 0 {
+				return 0
+			}
+			if n > max {
+				n = max
+			}
+			return (n*100 + max - 1) / max
+		},
+		"add": func(a, b int) int { return a + b },
+	}).ParseFS(templateFS, "templates/*.html")
 	if err != nil {
 		return nil, err
 	}
@@ -139,6 +179,7 @@ func (s *Server) Routes() http.Handler {
 	root.HandleFunc("GET /icon.svg", func(w http.ResponseWriter, r *http.Request) {
 		s.serveStatic(w, "icon.svg", "image/svg+xml")
 	})
+	root.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticRoot))))
 	if s.posterDir != "" {
 		root.Handle("GET /posters/", http.StripPrefix("/posters/", http.FileServer(http.Dir(s.posterDir))))
 	}
@@ -239,7 +280,7 @@ func (s *Server) setLang(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) loginForm(w http.ResponseWriter, r *http.Request) {
 	locale := s.locale(r)
-	s.render(w, "login", pageData{T: s.bundle.Func(locale), Locale: locale})
+	s.render(w, "login", pageData{T: s.bundle.Func(locale), Locale: locale, Title: s.bundle.T(locale, "login.title")})
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -308,22 +349,60 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 	locale := s.locale(r)
 	filter := catalog.FilterFromValues(r.URL.Query())
+	page := 1
+	if p, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && p > 0 {
+		page = p
+	}
+	filter.Limit = catalog.DefaultLimit
+	filter.Offset = (page - 1) * filter.Limit
+
 	movies, err := s.cat.List(r.Context(), locale, s.userIDFor(r), filter)
 	if err != nil {
 		slog.Error("list movies", "error", err)
 		http.Error(w, s.bundle.T(locale, "err.list_movies"), http.StatusBadGateway)
 		return
 	}
+	// uma linha extra revela se existe próxima página sem COUNT.
+	hasNext := len(movies) > filter.Limit
+	if hasNext {
+		movies = movies[:filter.Limit]
+	}
 	for i := range movies {
 		movies[i].Poster = posterURL(movies[i].Poster)
 	}
-	s.render(w, "movies", pageData{
-		T:      s.bundle.Func(locale),
-		Locale: locale,
-		UserID: s.userIDFor(r),
-		Movies: movies,
-		Filter: filter.Normalize(),
-	})
+	data := pageData{
+		T:       s.bundle.Func(locale),
+		Locale:  locale,
+		UserID:  s.userIDFor(r),
+		Title:   s.bundle.T(locale, "nav.movies"),
+		Nav:     "movies",
+		Movies:  movies,
+		Filter:  filter.Normalize(),
+		Page:    page,
+		HasPrev: page > 1,
+		HasNext: hasNext,
+	}
+	if data.HasPrev {
+		data.PrevURL = pageURL(r, page-1)
+	}
+	if data.HasNext {
+		data.NextURL = pageURL(r, page+1)
+	}
+	s.render(w, "movies", data)
+}
+
+// pageURL preserva os filtros da URL ao trocar de página.
+func pageURL(r *http.Request, page int) string {
+	q := r.URL.Query()
+	if page <= 1 {
+		q.Del("page")
+	} else {
+		q.Set("page", strconv.Itoa(page))
+	}
+	if len(q) == 0 {
+		return "/movies"
+	}
+	return "/movies?" + q.Encode()
 }
 
 func (s *Server) newMovieForm(w http.ResponseWriter, r *http.Request) {
@@ -342,6 +421,8 @@ func (s *Server) newMovieForm(w http.ResponseWriter, r *http.Request) {
 		T:       s.bundle.Func(locale),
 		Locale:  locale,
 		UserID:  s.userIDFor(r),
+		Title:   s.bundle.T(locale, "nav.new"),
+		Nav:     "new",
 		Results: results,
 		Query:   query,
 	})
@@ -393,6 +474,8 @@ func (s *Server) editMovieForm(w http.ResponseWriter, r *http.Request) {
 		T:      s.bundle.Func(locale),
 		Locale: locale,
 		UserID: s.userIDFor(r),
+		Title:  s.bundle.T(locale, "form.edit"),
+		Nav:    "movies",
 		Movie:  movie,
 		Form: catalog.MovieInput{
 			Title:    movie.Title,
@@ -462,7 +545,7 @@ func (s *Server) updateState(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, s.errText(s.locale(r), err), http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/movies/%d", id), http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("/movies/%d?flash=saved", id), http.StatusSeeOther)
 }
 
 func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
@@ -477,11 +560,27 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
 		st.TopRated[i].Poster = posterURL(st.TopRated[i].Poster)
 	}
 	s.render(w, "stats", pageData{
-		T:      s.bundle.Func(locale),
-		Locale: locale,
-		UserID: s.userIDFor(r),
-		Stats:  st,
+		T:         s.bundle.Func(locale),
+		Locale:    locale,
+		UserID:    s.userIDFor(r),
+		Title:     s.bundle.T(locale, "stats.title"),
+		Nav:       "stats",
+		Stats:     st,
+		MaxDecade: maxCount(st.ByDecade),
+		MaxKind:   maxCount(st.ByKind),
+		MaxRating: maxCount(st.Ratings),
 	})
+}
+
+// maxCount devolve o maior Count da série, usado para escalar as barras.
+func maxCount(rows []catalog.StatCount) int {
+	max := 0
+	for _, row := range rows {
+		if row.Count > max {
+			max = row.Count
+		}
+	}
+	return max
 }
 
 func (s *Server) queue(w http.ResponseWriter, r *http.Request) {
@@ -498,13 +597,38 @@ func (s *Server) queue(w http.ResponseWriter, r *http.Request) {
 	for i := range backup {
 		backup[i].Poster = posterURL(backup[i].Poster)
 	}
+	flash, undo, kind := s.flashFromQuery(locale, r)
 	s.render(w, "queue", pageData{
-		T:       s.bundle.Func(locale),
-		Locale:  locale,
-		UserID:  s.userIDFor(r),
-		Current: current,
-		Backup:  backup,
+		T:         s.bundle.Func(locale),
+		Locale:    locale,
+		UserID:    s.userIDFor(r),
+		Title:     s.bundle.T(locale, "nav.queue"),
+		Nav:       "queue",
+		Current:   current,
+		Backup:    backup,
+		Flash:     flash,
+		FlashUndo: undo,
+		FlashKind: kind,
 	})
+}
+
+// flashFromQuery monta o toast a partir de ?flash=, e o undo quando existe.
+func (s *Server) flashFromQuery(locale string, r *http.Request) (string, int64, string) {
+	q := r.URL.Query()
+	switch q.Get("flash") {
+	case "queued":
+		return s.bundle.T(locale, "flash.queued"), 0, ""
+	case "saved":
+		return s.bundle.T(locale, "flash.saved"), 0, ""
+	case "removed":
+		kind := q.Get("kind")
+		if !catalog.ValidQueueKind(kind) {
+			kind = catalog.QueueCurrent
+		}
+		id, _ := strconv.ParseInt(q.Get("undo"), 10, 64)
+		return s.bundle.T(locale, "flash.removed"), id, kind
+	}
+	return "", 0, ""
 }
 
 func (s *Server) addToQueue(w http.ResponseWriter, r *http.Request) {
@@ -526,7 +650,7 @@ func (s *Server) addToQueue(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, s.errText(s.locale(r), err), http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/movies/%d", id), http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("/movies/%d?flash=queued", id), http.StatusSeeOther)
 }
 
 func (s *Server) removeFromQueue(w http.ResponseWriter, r *http.Request) {
@@ -535,11 +659,16 @@ func (s *Server) removeFromQueue(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	kind := r.FormValue("kind")
+	if !catalog.ValidQueueKind(kind) {
+		kind = catalog.QueueCurrent
+	}
 	if err := s.cat.RemoveFromQueue(r.Context(), s.userIDFor(r), id); err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	http.Redirect(w, r, "/queue", http.StatusSeeOther)
+	// O desfazer reenfileira no fim: a posição original não é preservada.
+	http.Redirect(w, r, fmt.Sprintf("/queue?flash=removed&undo=%d&kind=%s", id, kind), http.StatusSeeOther)
 }
 
 func (s *Server) moveQueue(w http.ResponseWriter, r *http.Request) {
@@ -581,12 +710,18 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	movie.Poster = posterURL(movie.Poster)
+	flash, undo, kind := s.flashFromQuery(locale, r)
 	s.render(w, "movie", pageData{
-		T:        s.bundle.Func(locale),
-		Locale:   locale,
-		UserID:   s.userIDFor(r),
-		Movie:    movie,
-		Statuses: catalog.Statuses(),
+		T:         s.bundle.Func(locale),
+		Locale:    locale,
+		UserID:    s.userIDFor(r),
+		Title:     movie.Title,
+		Nav:       "movies",
+		Movie:     movie,
+		Statuses:  catalog.Statuses(),
+		Flash:     flash,
+		FlashUndo: undo,
+		FlashKind: kind,
 	})
 }
 
@@ -647,10 +782,16 @@ func inputFromTMDB(m tmdb.Movie) catalog.MovieInput {
 
 func (s *Server) renderFormError(w http.ResponseWriter, r *http.Request, name, locale string, form catalog.MovieInput, msg string) {
 	w.WriteHeader(http.StatusUnprocessableEntity)
+	title := "nav.new"
+	if name == "edit" {
+		title = "form.edit"
+	}
 	s.render(w, name, pageData{
 		T:      s.bundle.Func(locale),
 		Locale: locale,
 		UserID: s.userIDFor(r),
+		Title:  s.bundle.T(locale, title),
+		Nav:    "new",
 		Form:   form,
 		Error:  msg,
 	})

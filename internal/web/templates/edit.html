@@ -2,45 +2,68 @@
 <!doctype html>
 <html lang="{{.Locale}}">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111111">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <title>{{call .T "form.edit"}} — {{.Movie.Title}}</title>
-  <style>
-    :root { color-scheme: dark; }
-    body { font-family: system-ui, sans-serif; margin: 0; background: #111; color: #eee; }
-    header { padding: 1rem 1.5rem; border-bottom: 1px solid #2a2a2a; }
-    header a { color: #eee; font-weight: 700; text-decoration: none; }
-    main { padding: 1.5rem; max-width: 720px; }
-    form { display: flex; flex-direction: column; gap: .6rem; margin-bottom: 1rem; }
-    input, select, textarea, button { padding: .5rem .65rem; border-radius: .4rem; border: 1px solid #333; background: #1a1a1a; color: #eee; }
-    button { cursor: pointer; background: #2563eb; border-color: #2563eb; }
-    button.danger { background: #b91c1c; border-color: #b91c1c; }
-  </style>
+{{template "head" .}}
 </head>
 <body>
-  <header><a href="/movies">{{call .T "app.title"}}</a> · <a href="/movies">{{call .T "nav.movies"}}</a> · <a href="/queue">{{call .T "nav.queue"}}</a> · <a href="/stats">{{call .T "stats.title"}}</a> · <a href="/lang/pt-BR">PT</a> · <a href="/lang/en">EN</a></header>
-  <main>
-    <h1>{{call .T "form.edit"}}: {{.Movie.Title}}</h1>
-    <form method="post" action="/movies/{{.Movie.ID}}">
-      <input name="title" value="{{.Form.Title}}" placeholder="{{call .T "form.title"}}" required>
-      <input name="year" type="number" value="{{if .Form.Year}}{{.Form.Year}}{{end}}" placeholder="{{call .T "form.year"}}">
-      <input name="runtime" type="number" value="{{if .Form.Runtime}}{{.Form.Runtime}}{{end}}" placeholder="{{call .T "form.runtime"}}">
-      <textarea name="overview" rows="3" placeholder="{{call .T "form.overview"}}">{{.Form.Overview}}</textarea>
-      <input name="poster" value="{{.Form.Poster}}" placeholder="{{call .T "form.poster"}}">
-      <select name="kind">
-        <option value="filmes">{{call .T "kind.filmes"}}</option>
-        <option value="animacoes">{{call .T "kind.animacoes"}}</option>
-      </select>
-      <button type="submit">{{call .T "form.save"}}</button>
-    </form>
+{{template "nav" .}}
+<main class="page" id="main">
+  <div class="page-head">
+    <div>
+      <p class="eyebrow"><a href="/movies/{{.Movie.ID}}">{{.Movie.Title}}</a></p>
+      <h1>{{call .T "form.edit"}}</h1>
+    </div>
+  </div>
+
+  {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
+
+  <form class="form-stack" method="post" action="/movies/{{.Movie.ID}}">
+    <div class="field">
+      <label for="m-title">{{call .T "form.title"}}</label>
+      <input id="m-title" name="title" value="{{.Form.Title}}" required autocomplete="off">
+    </div>
+    <div class="form-row">
+      <div class="field">
+        <label for="m-year">{{call .T "form.year"}}</label>
+        <input id="m-year" name="year" type="number" min="1888" max="2100" value="{{if .Form.Year}}{{.Form.Year}}{{end}}" placeholder="1999">
+      </div>
+      <div class="field">
+        <label for="m-runtime">{{call .T "form.runtime"}}</label>
+        <input id="m-runtime" name="runtime" type="number" min="1" max="1000" value="{{if .Form.Runtime}}{{.Form.Runtime}}{{end}}" placeholder="120">
+      </div>
+      <div class="field">
+        <label for="m-kind">{{call .T "form.kind"}}</label>
+        <select id="m-kind" name="kind">
+          <option value="filmes" {{if eq .Form.Kind "filmes"}}selected{{end}}>{{call .T "kind.filmes"}}</option>
+          <option value="animacoes" {{if eq .Form.Kind "animacoes"}}selected{{end}}>{{call .T "kind.animacoes"}}</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="m-overview">{{call .T "form.overview"}}</label>
+      <textarea id="m-overview" name="overview" rows="5">{{.Form.Overview}}</textarea>
+    </div>
+    <div class="field">
+      <label for="m-poster">{{call .T "form.poster"}}</label>
+      <input id="m-poster" name="poster" value="{{.Form.Poster}}" placeholder="Projetos/assets/posters/filme.jpg">
+      <span class="field__hint">{{call .T "form.poster_hint"}}</span>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn--primary">{{call .T "form.save"}}</button>
+      <a class="btn ghost" href="/movies/{{.Movie.ID}}">{{call .T "form.cancel"}}</a>
+    </div>
+  </form>
+
+  <section class="panel" aria-labelledby="danger-title">
+    <h2 id="danger-title">{{call .T "form.danger_title"}}</h2>
+    <p class="field__hint">{{call .T "form.danger_hint"}}</p>
     <form method="post" action="/movies/{{.Movie.ID}}/delete" onsubmit="return confirm('{{call .T "form.confirm_delete"}}')">
-      <button type="submit" class="danger">{{call .T "form.delete"}}</button>
+      <div class="form-actions">
+        <button type="submit" class="danger">{{call .T "form.delete"}}</button>
+      </div>
     </form>
-    <p><a href="/movies/{{.Movie.ID}}">{{call .T "movie.back"}}</a></p>
-  </main>
-  <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js') }</script>
+  </section>
+</main>
+{{template "foot" .}}
 </body>
 </html>
 {{end}}

@@ -6,7 +6,7 @@
     "other": "Movies"
   },
   "movies.empty": {
-    "other": "No movies found."
+    "other": "Nothing with these filters. Clear the search or add a new movie."
   },
   "filter.search": {
     "other": "Search by title"
@@ -235,5 +235,119 @@
   },
   "val.rating": {
     "other": "Rating must be between 1 and 10"
+  },
+  "nav.skip": {
+    "other": "Skip to content"
+  },
+  "nav.main": {
+    "other": "Main navigation"
+  },
+  "movies.subtitle": {
+    "other": "Your catalog, in the order you'll remember it."
+  },
+  "movies.empty_title": {
+    "other": "No movies here"
+  },
+  "movies.empty_cta": {
+    "other": "Add movie"
+  },
+  "filter.search_ph": {
+    "other": "e.g. City of God"
+  },
+  "filter.genre_ph": {
+    "other": "e.g. Drama"
+  },
+  "page.nav": {
+    "other": "Pagination"
+  },
+  "page.current": {
+    "other": "Page"
+  },
+  "page.prev": {
+    "other": "Previous"
+  },
+  "page.next": {
+    "other": "Next"
+  },
+  "queue.subtitle": {
+    "other": "The current queue is what comes next; the backup is the rest of the plan."
+  },
+  "queue.items": {
+    "other": "queued"
+  },
+  "queue.empty_hint": {
+    "other": "Nothing queued yet. Pick a movie from the catalog and add it to the queue."
+  },
+  "queue.empty_cta": {
+    "other": "Browse catalog"
+  },
+  "movie.poster_alt": {
+    "other": "Poster for"
+  },
+  "status.planned": {
+    "other": "Planned"
+  },
+  "status.watching": {
+    "other": "Watching"
+  },
+  "status.watched": {
+    "other": "Watched"
+  },
+  "status.dropped": {
+    "other": "Dropped"
+  },
+  "state.title": {
+    "other": "Your record"
+  },
+  "state.review_ph": {
+    "other": "What stayed with you?"
+  },
+  "form.kind": {
+    "other": "Kind"
+  },
+  "form.poster_hint": {
+    "other": "Vault path or full URL."
+  },
+  "form.cancel": {
+    "other": "Cancel"
+  },
+  "form.danger_title": {
+    "other": "Danger zone"
+  },
+  "form.danger_hint": {
+    "other": "Deleting removes the movie from the catalog. This cannot be undone."
+  },
+  "new.subtitle": {
+    "other": "Search TMDB to fill everything in — or type it yourself."
+  },
+  "new.from_tmdb": {
+    "other": "Search TMDB"
+  },
+  "new.tmdb_ph": {
+    "other": "Movie title"
+  },
+  "new.no_results": {
+    "other": "Nothing found on TMDB for that search."
+  },
+  "new.manual": {
+    "other": "Or fill it in manually"
+  },
+  "stats.subtitle": {
+    "other": "A portrait of what has passed through the room."
+  },
+  "stats.summary": {
+    "other": "Catalog summary"
+  },
+  "flash.queued": {
+    "other": "Added to the queue."
+  },
+  "flash.removed": {
+    "other": "Removed from the queue."
+  },
+  "flash.saved": {
+    "other": "Record saved."
+  },
+  "flash.undo": {
+    "other": "Undo"
   }
 }

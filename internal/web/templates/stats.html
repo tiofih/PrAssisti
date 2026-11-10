@@ -2,77 +2,95 @@
 <!doctype html>
 <html lang="{{.Locale}}">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111111">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <title>{{call .T "stats.title"}} — {{call .T "app.title"}}</title>
-  <style>
-    :root { color-scheme: dark; }
-    body { font-family: system-ui, sans-serif; margin: 0; background: #111; color: #eee; }
-    header { padding: 1rem 1.5rem; border-bottom: 1px solid #2a2a2a; }
-    header a { color: #eee; font-weight: 700; text-decoration: none; }
-    main { padding: 1.5rem; display: grid; gap: 1.2rem; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
-    .card { background: #1a1a1a; border-radius: .5rem; padding: 1rem 1.2rem; }
-    .card h2 { margin: 0 0 .6rem; font-size: 1rem; color: #aaa; }
-    .big { font-size: 2rem; font-weight: 700; }
-    ul { list-style: none; padding: 0; margin: 0; }
-    li { display: flex; justify-content: space-between; padding: .25rem 0; border-bottom: 1px solid #222; }
-    .bar { height: .4rem; background: #2563eb; border-radius: .2rem; }
-  </style>
+{{template "head" .}}
 </head>
 <body>
-  <header><a href="/movies">{{call .T "app.title"}}</a> · <a href="/movies">{{call .T "nav.movies"}}</a> · <a href="/queue">{{call .T "nav.queue"}}</a> · <a href="/stats">{{call .T "stats.title"}}</a> · <a href="/lang/pt-BR">PT</a> · <a href="/lang/en">EN</a></header>
-  <main>
-    <section class="card">
-      <h2>{{call .T "stats.total"}}</h2>
-      <div class="big">{{.Stats.Total}}</div>
-      <p>{{call .T "stats.watched"}}: {{.Stats.Watched}} · {{call .T "stats.planned"}}: {{.Stats.Planned}}</p>
-    </section>
-    <section class="card">
-      <h2>{{call .T "stats.hours"}}</h2>
-      <div class="big">{{printf "%.0f" .Stats.WatchedHours}} h</div>
-      <p>{{.Stats.WatchedMinutes}} min</p>
-    </section>
-    <section class="card">
-      <h2>{{call .T "stats.avg_rating"}}</h2>
-      <div class="big">{{printf "%.1f" .Stats.AvgRating}}</div>
-      <p>{{.Stats.Rated}} {{call .T "stats.rated"}}</p>
-    </section>
-    <section class="card">
-      <h2>{{call .T "stats.queue"}}</h2>
-      <p>{{call .T "queue.current"}}: {{.Stats.QueueCurrent}}</p>
-      <p>{{call .T "queue.backup"}}: {{.Stats.QueueBackup}}</p>
-    </section>
-    <section class="card">
-      <h2>{{call .T "stats.by_decade"}}</h2>
+{{template "nav" .}}
+<main class="page" id="main">
+  <div class="page-head">
+    <div>
+      <h1>{{call .T "stats.title"}}</h1>
+      <p>{{call .T "stats.subtitle"}}</p>
+    </div>
+  </div>
+
+  <section class="metrics" aria-label="{{call .T "stats.summary"}}">
+    <div class="metric">
+      <span class="metric__label">{{call .T "stats.total"}}</span>
+      <span class="metric__value">{{.Stats.Total}}</span>
+      <span class="metric__sub">{{.Stats.Watched}} {{call .T "stats.watched"}} · {{.Stats.Planned}} {{call .T "stats.planned"}}</span>
+    </div>
+    <div class="metric">
+      <span class="metric__label">{{call .T "stats.hours"}}</span>
+      <span class="metric__value">{{printf "%.0f" .Stats.WatchedHours}}<small> h</small></span>
+      <span class="metric__sub">{{.Stats.WatchedMinutes}} min</span>
+    </div>
+    <div class="metric">
+      <span class="metric__label">{{call .T "stats.avg_rating"}}</span>
+      <span class="metric__value">{{printf "%.1f" .Stats.AvgRating}}<small>/10</small></span>
+      <span class="metric__sub">{{.Stats.Rated}} {{call .T "stats.rated"}}</span>
+    </div>
+    <div class="metric">
+      <span class="metric__label">{{call .T "stats.queue"}}</span>
+      <span class="metric__value">{{.Stats.QueueCurrent}}</span>
+      <span class="metric__sub">{{call .T "queue.current"}} · {{call .T "queue.backup"}} {{.Stats.QueueBackup}}</span>
+    </div>
+  </section>
+
+  <div class="stat-grid">
+    <section class="stat-card" aria-labelledby="s-decade">
+      <h2 id="s-decade">{{call .T "stats.by_decade"}}</h2>
       <ul>
-        {{$max := .Stats.Watched}}
         {{range .Stats.ByDecade}}
-          <li><span>{{.Label}}</span><span>{{.Count}}</span></li>
+          <li>
+            <span class="stat-label">{{.Label}}</span>
+            <span class="bar"><span style="width: {{pct .Count $.MaxDecade}}%"></span></span>
+            <span class="stat-count">{{.Count}}</span>
+          </li>
         {{else}}<li>{{call .T "stats.none"}}</li>{{end}}
       </ul>
     </section>
-    <section class="card">
-      <h2>{{call .T "stats.by_kind"}}</h2>
+
+    <section class="stat-card" aria-labelledby="s-kind">
+      <h2 id="s-kind">{{call .T "stats.by_kind"}}</h2>
       <ul>
-        {{range .Stats.ByKind}}<li><span>{{.Label}}</span><span>{{.Count}}</span></li>{{else}}<li>{{call .T "stats.none"}}</li>{{end}}
+        {{range .Stats.ByKind}}
+          <li>
+            <span class="stat-label">{{.Label}}</span>
+            <span class="bar"><span style="width: {{pct .Count $.MaxKind}}%"></span></span>
+            <span class="stat-count">{{.Count}}</span>
+          </li>
+        {{else}}<li>{{call .T "stats.none"}}</li>{{end}}
       </ul>
     </section>
-    <section class="card">
-      <h2>{{call .T "stats.ratings"}}</h2>
+
+    <section class="stat-card" aria-labelledby="s-ratings">
+      <h2 id="s-ratings">{{call .T "stats.ratings"}}</h2>
       <ul>
-        {{range .Stats.Ratings}}<li><span>{{.Label}}</span><span>{{.Count}}</span></li>{{else}}<li>{{call .T "stats.none"}}</li>{{end}}
+        {{range .Stats.Ratings}}
+          <li>
+            <span class="stat-label">{{.Label}}</span>
+            <span class="bar"><span style="width: {{pct .Count $.MaxRating}}%"></span></span>
+            <span class="stat-count">{{.Count}}</span>
+          </li>
+        {{else}}<li>{{call .T "stats.none"}}</li>{{end}}
       </ul>
     </section>
-    <section class="card">
-      <h2>{{call .T "stats.top_rated"}}</h2>
-      <ul>
-        {{range .Stats.TopRated}}<li><a href="/movies/{{.ID}}">{{.Title}}</a><span>{{.Rating}}/10</span></li>{{else}}<li>{{call .T "stats.none"}}</li>{{end}}
+
+    <section class="stat-card" aria-labelledby="s-top">
+      <h2 id="s-top">{{call .T "stats.top_rated"}}</h2>
+      <ul class="plain">
+        {{range .Stats.TopRated}}
+          <li>
+            <a href="/movies/{{.ID}}" class="stat-label">{{.Title}}</a>
+            <span class="stat-count">{{.Rating}}/10</span>
+          </li>
+        {{else}}<li>{{call .T "stats.none"}}</li>{{end}}
       </ul>
     </section>
-  </main>
-  <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js') }</script>
+  </div>
+</main>
+{{template "foot" .}}
 </body>
 </html>
 {{end}}
