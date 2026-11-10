@@ -394,5 +394,8 @@
   },
   "err.queue_order": {
     "other": "Ordem inválida"
+  },
+  "err.generic": {
+    "other": "Não deu para concluir. Os detalhes ficaram no log do servidor."
   }
 }
