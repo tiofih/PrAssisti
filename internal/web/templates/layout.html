@@ -38,8 +38,9 @@
     <output class="flash" role="status">
       <span>{{.Flash}}</span>
       {{if .FlashUndo}}
-        <form method="post" action="/movies/{{.FlashUndo}}/queue">
+        <form method="post" action="/queue/{{.FlashUndo}}/restore">
           <input type="hidden" name="kind" value="{{.FlashKind}}">
+          <input type="hidden" name="pos" value="{{.FlashPos}}">
           <button type="submit" class="btn--primary">{{call .T "flash.undo"}}</button>
         </form>
       {{end}}

@@ -15,20 +15,27 @@ import (
 )
 
 type fakeCatalog struct {
-	movies     []catalog.Movie
-	err        error
-	created    catalog.MovieInput
-	deleted    int64
-	state      catalog.UserState
-	current    []catalog.QueueItem
-	backup     []catalog.QueueItem
-	queued     int64
-	queueKind  string
-	removed    int64
-	movedDir   int
-	statData   catalog.Stats
-	genres     []string
-	lastFilter catalog.Filter
+	movies       []catalog.Movie
+	err          error
+	created      catalog.MovieInput
+	deleted      int64
+	state        catalog.UserState
+	current      []catalog.QueueItem
+	backup       []catalog.QueueItem
+	queued       int64
+	queueKind    string
+	removed      int64
+	removedKind  string
+	removedPos   int
+	restored     int64
+	restoredKind string
+	restoredPos  int
+	order        []int64
+	orderKind    string
+	movedDir     int
+	statData     catalog.Stats
+	genres       []string
+	lastFilter   catalog.Filter
 }
 
 func (f *fakeCatalog) List(_ context.Context, _ string, _ int64, filter catalog.Filter) ([]catalog.Movie, error) {
@@ -76,8 +83,21 @@ func (f *fakeCatalog) AddToQueue(_ context.Context, _, movieID int64, kind strin
 	return f.err
 }
 
-func (f *fakeCatalog) RemoveFromQueue(_ context.Context, _, movieID int64) error {
+func (f *fakeCatalog) RemoveFromQueue(_ context.Context, _, movieID int64) (string, int, error) {
 	f.removed = movieID
+	return f.removedKind, f.removedPos, f.err
+}
+
+func (f *fakeCatalog) AddToQueueAt(_ context.Context, _, movieID int64, kind string, pos int) error {
+	f.restored = movieID
+	f.restoredKind = kind
+	f.restoredPos = pos
+	return f.err
+}
+
+func (f *fakeCatalog) SetQueueOrder(_ context.Context, _ int64, kind string, ids []int64) error {
+	f.orderKind = kind
+	f.order = ids
 	return f.err
 }
 
@@ -486,7 +506,7 @@ func TestQueueFlashOffersUndo(t *testing.T) {
 	rec := httptest.NewRecorder()
 	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/queue?flash=removed&undo=7&kind=backup", nil))
 	body := rec.Body.String()
-	if !strings.Contains(body, "Desfazer") || !strings.Contains(body, `/movies/7/queue`) {
+	if !strings.Contains(body, "Desfazer") || !strings.Contains(body, `/queue/7/restore`) {
 		t.Fatalf("esperava toast com undo:\n%s", body)
 	}
 	if !strings.Contains(body, `value="backup"`) {
@@ -526,7 +546,6 @@ func TestMoviesFiltersAndStatusBadge(t *testing.T) {
 		t.Fatalf("card sem badge de status")
 	}
 }
-
 func TestMoviesFilterPanelStartsClosedOnMobile(t *testing.T) {
 	srv := newServer(t, &fakeCatalog{})
 	rec := httptest.NewRecorder()
@@ -557,12 +576,91 @@ func TestMovieReviewRendersMarkdown(t *testing.T) {
 		t.Fatalf("markdown da resenha não convertido:\n%s", body)
 	}
 }
-
 func TestMovieWithoutReviewOmitsBlock(t *testing.T) {
 	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}})
 	rec := httptest.NewRecorder()
 	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1", nil))
 	if strings.Contains(rec.Body.String(), `<div class="review">`) {
 		t.Fatalf("bloco de resenha não deveria aparecer sem resenha")
+	}
+}
+
+func TestRemoveQueueItemRedirectsWithPosition(t *testing.T) {
+	fake := &fakeCatalog{removedKind: "backup", removedPos: 3}
+	srv := newServer(t, fake)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/queue/7/remove", strings.NewReader("kind=backup"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	srv.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	loc := rec.Header().Get("Location")
+	for _, want := range []string{"undo=7", "kind=backup", "pos=3"} {
+		if !strings.Contains(loc, want) {
+			t.Fatalf("Location %q sem %q", loc, want)
+		}
+	}
+}
+func TestRestoreQueueItemUsesPosition(t *testing.T) {
+	fake := &fakeCatalog{}
+	srv := newServer(t, fake)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/queue/7/restore", strings.NewReader("kind=backup&pos=3"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	srv.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if fake.restored != 7 || fake.restoredKind != "backup" || fake.restoredPos != 3 {
+		t.Fatalf("restore = %d/%s/%d, want 7/backup/3", fake.restored, fake.restoredKind, fake.restoredPos)
+	}
+	if loc := rec.Header().Get("Location"); !strings.Contains(loc, "flash=restored") {
+		t.Fatalf("Location = %q", loc)
+	}
+}
+func TestReorderQueue(t *testing.T) {
+	fake := &fakeCatalog{}
+	srv := newServer(t, fake)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/queue/reorder", strings.NewReader("kind=current&ids=3,1,2"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	srv.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if fake.orderKind != "current" || len(fake.order) != 3 || fake.order[0] != 3 || fake.order[2] != 2 {
+		t.Fatalf("ordem = %v (%s), want [3 1 2] current", fake.order, fake.orderKind)
+	}
+}
+func TestReorderQueueRejectsJunk(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	for _, body := range []string{"kind=current&ids=3,abc", "kind=current&ids=", "kind=nope&ids=1"} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/queue/reorder", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		srv.Routes().ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("body %q: status = %d, want 400", body, rec.Code)
+		}
+	}
+}
+func TestQueuePageHasDragHandles(t *testing.T) {
+	fake := &fakeCatalog{
+		current: []catalog.QueueItem{{MovieID: 1, Title: "Cidade de Deus", Year: 2002}},
+	}
+	srv := newServer(t, fake)
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/queue", nil))
+	body := rec.Body.String()
+
+	if !strings.Contains(body, `data-queue-list`) || !strings.Contains(body, `class="queue__grip" draggable="true"`) {
+		t.Fatalf("fila sem alça de arraste")
+	}
+	if !strings.Contains(body, `/queue/reorder`) {
+		t.Fatalf("fila sem endpoint de reordenação")
 	}
 }

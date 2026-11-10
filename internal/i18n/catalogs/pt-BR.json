@@ -379,5 +379,20 @@
   },
   "state.edit": {
     "other": "Editar registro"
+  },
+  "queue.saving": {
+    "other": "Salvando…"
+  },
+  "queue.saved": {
+    "other": "Ordem salva"
+  },
+  "queue.save_failed": {
+    "other": "Não deu para salvar a ordem"
+  },
+  "flash.restored": {
+    "other": "De volta à fila, no mesmo lugar."
+  },
+  "err.queue_order": {
+    "other": "Ordem inválida"
   }
 }

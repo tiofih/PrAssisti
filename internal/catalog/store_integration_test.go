@@ -177,7 +177,7 @@ func TestStoreQueue(t *testing.T) {
 	if err := store.MoveQueueItem(ctx, userID, b, -1); err != nil {
 		t.Fatalf("move: %v", err)
 	}
-	if err := store.RemoveFromQueue(ctx, userID, b); err != nil {
+	if _, _, err := store.RemoveFromQueue(ctx, userID, b); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
 	current, backup, _ = store.ListQueue(ctx, userID)
@@ -295,5 +295,75 @@ func TestGenresAndFiltersAgainstPostgres(t *testing.T) {
 	}
 	if len(watched) != 1 || watched[0].Title != "Drama Um" {
 		t.Fatalf("filtro de status = %+v", watched)
+	}
+}
+
+func TestQueueOrderingAgainstPostgres(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'tester')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO movies (id, original_title) VALUES (1, 'Um'), (2, 'Dois'), (3, 'Três')`); err != nil {
+		t.Fatalf("insert movies: %v", err)
+	}
+
+	store := NewStore(pool)
+	for _, id := range []int64{1, 2, 3} {
+		if err := store.AddToQueue(ctx, 1, id, QueueCurrent); err != nil {
+			t.Fatalf("AddToQueue: %v", err)
+		}
+	}
+
+	// Ordem arrastada: 3, 1, 2.
+	if err := store.SetQueueOrder(ctx, 1, QueueCurrent, []int64{3, 1, 2}); err != nil {
+		t.Fatalf("SetQueueOrder: %v", err)
+	}
+	current, _, err := store.ListQueue(ctx, 1)
+	if err != nil {
+		t.Fatalf("ListQueue: %v", err)
+	}
+	got := []int64{current[0].MovieID, current[1].MovieID, current[2].MovieID}
+	if got[0] != 3 || got[1] != 1 || got[2] != 2 {
+		t.Fatalf("ordem = %v, want [3 1 2]", got)
+	}
+
+	// Remove o do meio e devolve a posição.
+	kind, pos, err := store.RemoveFromQueue(ctx, 1, 1)
+	if err != nil {
+		t.Fatalf("RemoveFromQueue: %v", err)
+	}
+	if kind != QueueCurrent || pos != 2 {
+		t.Fatalf("removido = %s/%d, want current/2", kind, pos)
+	}
+
+	// Desfazer devolve o filme ao mesmo lugar.
+	if err := store.AddToQueueAt(ctx, 1, 1, kind, pos); err != nil {
+		t.Fatalf("AddToQueueAt: %v", err)
+	}
+	current, _, err = store.ListQueue(ctx, 1)
+	if err != nil {
+		t.Fatalf("ListQueue: %v", err)
+	}
+	got = []int64{current[0].MovieID, current[1].MovieID, current[2].MovieID}
+	if got[0] != 3 || got[1] != 1 || got[2] != 2 {
+		t.Fatalf("ordem após undo = %v, want [3 1 2]", got)
 	}
 }
