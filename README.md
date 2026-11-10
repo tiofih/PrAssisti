@@ -63,6 +63,32 @@ Secrets do repositório (Settings → Secrets and variables → Actions):
 > A chave de deploy usa `command=` no `authorized_keys`: mesmo que vaze, só executa o script de deploy.
 > Atenção: o deploy faz `git reset --hard origin/main` na VPS — mudanças locais em arquivos versionados são descartadas.
 
+## Rollback
+
+Actions → **Rollback** → Run workflow → informe o SHA.
+
+O runner entra na VPS (chave restrita) e executa `prassisti-rollback <sha>`, que faz
+`git revert --no-edit`, push na `main`; o CI/CD roda de novo e deploya o revert.
+
+Manual:
+
+```bash
+git revert <sha> && git push origin main   # a pipeline deploya
+```
+
+Log: `/var/log/prassisti-deploy.log`.
+
+## Proteção da main
+
+```bash
+GITHUB_TOKEN=ghp_... ./scripts/protect-main.sh
+```
+
+- Exige os checks `test` e `lint`, bloqueia force push e deleção.
+- Admins podem bypassar (`enforce_admins: false`) — necessário para o rollback.
+- Em repositório privado no plano Free a proteção clássica pode não estar
+  disponível; nesse caso use **Rulesets** na UI com os mesmos checks.
+
 ## Backup
 
 ```bash
