@@ -3,29 +3,36 @@
 <html lang="{{.Locale}}">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111111">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#171512">
   <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <title>{{call .T "login.title"}} — {{call .T "app.title"}}</title>
-  <style>
-    :root { color-scheme: dark; }
-    body { font-family: system-ui, sans-serif; margin: 0; background: #111; color: #eee; display: grid; place-items: center; min-height: 100vh; }
-    form { background: #1a1a1a; padding: 2rem; border-radius: .6rem; display: flex; flex-direction: column; gap: .7rem; min-width: 280px; }
-    input, button { padding: .55rem .7rem; border-radius: .4rem; border: 1px solid #333; background: #111; color: #eee; }
-    button { cursor: pointer; background: #2563eb; border-color: #2563eb; }
-    .error { color: #f87171; }
-  </style>
 </head>
-<body>
-  <form method="post" action="/login">
-    <h1>{{call .T "login.title"}}</h1>
-    <p><a href="/lang/pt-BR">PT</a> · <a href="/lang/en">EN</a></p>
-    {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
-    <input name="username" placeholder="{{call .T "login.user"}}" autocomplete="username" required>
-    <input name="password" type="password" placeholder="{{call .T "login.password"}}" autocomplete="current-password" required>
-    <button type="submit">{{call .T "login.submit"}}</button>
+<body class="auth">
+  <form class="auth__card" method="post" action="/login">
+    <div>
+      <p class="eyebrow">{{call .T "app.title"}}</p>
+      <h1>{{call .T "login.title"}}</h1>
+    </div>
+    <div class="lang">
+      <a href="/lang/pt-BR" {{if eq .Locale "pt-BR"}}aria-current="true"{{end}} lang="pt-BR">PT</a>
+      <span aria-hidden="true">/</span>
+      <a href="/lang/en" {{if eq .Locale "en"}}aria-current="true"{{end}} lang="en">EN</a>
+    </div>
+    {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
+    <div class="field">
+      <label for="l-user">{{call .T "login.user"}}</label>
+      <input id="l-user" name="username" autocomplete="username" required autofocus>
+    </div>
+    <div class="field">
+      <label for="l-pass">{{call .T "login.password"}}</label>
+      <input id="l-pass" name="password" type="password" autocomplete="current-password" required>
+    </div>
+    <button type="submit" class="btn--primary">{{call .T "login.submit"}}</button>
   </form>
-  <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js') }</script>
+  {{template "foot" .}}
 </body>
 </html>
 {{end}}

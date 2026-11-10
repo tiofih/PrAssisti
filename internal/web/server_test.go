@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -14,21 +15,23 @@ import (
 )
 
 type fakeCatalog struct {
-	movies    []catalog.Movie
-	err       error
-	created   catalog.MovieInput
-	deleted   int64
-	state     catalog.UserState
-	current   []catalog.QueueItem
-	backup    []catalog.QueueItem
-	queued    int64
-	queueKind string
-	removed   int64
-	movedDir  int
-	statData  catalog.Stats
+	movies     []catalog.Movie
+	err        error
+	created    catalog.MovieInput
+	deleted    int64
+	state      catalog.UserState
+	current    []catalog.QueueItem
+	backup     []catalog.QueueItem
+	queued     int64
+	queueKind  string
+	removed    int64
+	movedDir   int
+	statData   catalog.Stats
+	lastFilter catalog.Filter
 }
 
-func (f *fakeCatalog) List(context.Context, string, int64, catalog.Filter) ([]catalog.Movie, error) {
+func (f *fakeCatalog) List(_ context.Context, _ string, _ int64, filter catalog.Filter) ([]catalog.Movie, error) {
+	f.lastFilter = filter
 	return f.movies, f.err
 }
 
@@ -408,5 +411,80 @@ func TestSetLangPersistsCookie(t *testing.T) {
 	srv.Routes().ServeHTTP(rec, req)
 	if !strings.Contains(rec.Body.String(), "Sign in — Movie Backlog") {
 		t.Fatalf("esperava en com cookie")
+	}
+}
+
+func TestMoviesPagination(t *testing.T) {
+	movies := make([]catalog.Movie, catalog.DefaultLimit+1)
+	for i := range movies {
+		movies[i] = catalog.Movie{ID: int64(i + 1), Title: "Filme " + strconv.Itoa(i+1)}
+	}
+	fake := &fakeCatalog{movies: movies}
+	srv := newServer(t, fake)
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies?genre=Drama", nil))
+	body := rec.Body.String()
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if strings.Contains(body, "Filme 25") {
+		t.Fatalf("a linha extra de sondagem vazou para o grid")
+	}
+	if !strings.Contains(body, "Filme 24") {
+		t.Fatalf("esperava a última linha da página")
+	}
+	if !strings.Contains(body, "page=2") || !strings.Contains(body, "genre=Drama") {
+		t.Fatalf("link da próxima página deveria preservar filtros:\n%s", body)
+	}
+
+	rec = httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies?page=3", nil))
+	body = rec.Body.String()
+	if !strings.Contains(body, "page=2") {
+		t.Fatalf("esperava link de página anterior:\n%s", body)
+	}
+	if fake.lastFilter.Offset != 2*catalog.DefaultLimit {
+		t.Fatalf("offset = %d, want %d", fake.lastFilter.Offset, 2*catalog.DefaultLimit)
+	}
+}
+
+func TestMoviesEmptyStateOutsideGrid(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, "empty-state") || !strings.Contains(body, "Adicionar filme") {
+		t.Fatalf("esperava empty state com CTA:\n%s", body)
+	}
+	if strings.Contains(body, `class="grid"`) {
+		t.Fatalf("empty state não pode viver dentro do grid")
+	}
+}
+
+func TestEditRendersDangerZone(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1/edit", nil))
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, "Zona de risco") {
+		t.Fatalf("status=%d body:\n%s", rec.Code, body)
+	}
+	if !strings.Contains(body, `id="m-title"`) || !strings.Contains(body, "<label") {
+		t.Fatalf("campos precisam de label associado")
+	}
+}
+
+func TestQueueFlashOffersUndo(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/queue?flash=removed&undo=7&kind=backup", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, "Desfazer") || !strings.Contains(body, `/movies/7/queue`) {
+		t.Fatalf("esperava toast com undo:\n%s", body)
+	}
+	if !strings.Contains(body, `value="backup"`) {
+		t.Fatalf("undo precisa restaurar o tipo de fila")
 	}
 }

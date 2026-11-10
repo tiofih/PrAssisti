@@ -6,7 +6,7 @@
     "other": "Filmes"
   },
   "movies.empty": {
-    "other": "Nenhum filme encontrado."
+    "other": "Nada com esses filtros. Limpe a busca ou adicione um filme novo."
   },
   "filter.search": {
     "other": "Buscar por título"
@@ -235,5 +235,119 @@
   },
   "val.rating": {
     "other": "Nota deve ficar entre 1 e 10"
+  },
+  "nav.skip": {
+    "other": "Ir para o conteúdo"
+  },
+  "nav.main": {
+    "other": "Navegação principal"
+  },
+  "movies.subtitle": {
+    "other": "Seu catálogo, na ordem em que você lembrar dele."
+  },
+  "movies.empty_title": {
+    "other": "Nenhum filme aqui"
+  },
+  "movies.empty_cta": {
+    "other": "Adicionar filme"
+  },
+  "filter.search_ph": {
+    "other": "ex.: Cidade de Deus"
+  },
+  "filter.genre_ph": {
+    "other": "ex.: Drama"
+  },
+  "page.nav": {
+    "other": "Paginação"
+  },
+  "page.current": {
+    "other": "Página"
+  },
+  "page.prev": {
+    "other": "Anterior"
+  },
+  "page.next": {
+    "other": "Próxima"
+  },
+  "queue.subtitle": {
+    "other": "A fila atual é o que vem a seguir; o backup é o resto do plano."
+  },
+  "queue.items": {
+    "other": "na fila"
+  },
+  "queue.empty_hint": {
+    "other": "Nada enfileirado ainda. Escolha um filme no catálogo e adicione à fila."
+  },
+  "queue.empty_cta": {
+    "other": "Ver catálogo"
+  },
+  "movie.poster_alt": {
+    "other": "Pôster de"
+  },
+  "status.planned": {
+    "other": "Na lista"
+  },
+  "status.watching": {
+    "other": "Assistindo"
+  },
+  "status.watched": {
+    "other": "Assistido"
+  },
+  "status.dropped": {
+    "other": "Abandonado"
+  },
+  "state.title": {
+    "other": "Seu registro"
+  },
+  "state.review_ph": {
+    "other": "O que ficou do filme?"
+  },
+  "form.kind": {
+    "other": "Tipo"
+  },
+  "form.poster_hint": {
+    "other": "Caminho no vault ou URL completa."
+  },
+  "form.cancel": {
+    "other": "Cancelar"
+  },
+  "form.danger_title": {
+    "other": "Zona de risco"
+  },
+  "form.danger_hint": {
+    "other": "Excluir remove o filme do catálogo. Não há como desfazer."
+  },
+  "new.subtitle": {
+    "other": "Busque no TMDB para preencher tudo — ou digite à mão."
+  },
+  "new.from_tmdb": {
+    "other": "Buscar no TMDB"
+  },
+  "new.tmdb_ph": {
+    "other": "Título do filme"
+  },
+  "new.no_results": {
+    "other": "Nada encontrado no TMDB para essa busca."
+  },
+  "new.manual": {
+    "other": "Ou preencher manualmente"
+  },
+  "stats.subtitle": {
+    "other": "Um retrato do que já passou pela sala."
+  },
+  "stats.summary": {
+    "other": "Resumo do catálogo"
+  },
+  "flash.queued": {
+    "other": "Adicionado à fila."
+  },
+  "flash.removed": {
+    "other": "Removido da fila."
+  },
+  "flash.saved": {
+    "other": "Registro salvo."
+  },
+  "flash.undo": {
+    "other": "Desfazer"
   }
 }

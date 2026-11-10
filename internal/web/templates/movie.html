@@ -2,70 +2,82 @@
 <!doctype html>
 <html lang="{{.Locale}}">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111111">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <title>{{.Movie.Title}} — {{call .T "app.title"}}</title>
-  <style>
-    :root { color-scheme: dark; }
-    body { font-family: system-ui, sans-serif; margin: 0; background: #111; color: #eee; }
-    header { padding: 1rem 1.5rem; border-bottom: 1px solid #2a2a2a; }
-    header a { color: #eee; font-weight: 700; text-decoration: none; }
-    main { padding: 1.5rem; max-width: 900px; }
-    .layout { display: flex; gap: 1.5rem; flex-wrap: wrap; }
-    img { width: 220px; border-radius: .5rem; }
-    .meta { color: #999; }
-  </style>
+{{template "head" .}}
 </head>
 <body>
-  <header><a href="/movies">{{call .T "app.title"}}</a> · <a href="/movies">{{call .T "nav.movies"}}</a> · <a href="/queue">{{call .T "nav.queue"}}</a> · <a href="/stats">{{call .T "stats.title"}}</a> · <a href="/lang/pt-BR">PT</a> · <a href="/lang/en">EN</a></header>
-  <main>
-    <div class="layout">
-      {{if .Movie.Poster}}<img src="{{.Movie.Poster}}" alt="{{.Movie.Title}}">{{end}}
-      <div>
-        <h1>{{.Movie.Title}}</h1>
-        <p class="meta">
-          {{call .T "movie.year"}}: {{.Movie.Year}}
-          {{if .Movie.Runtime}} · {{call .T "movie.runtime"}}: {{.Movie.Runtime}} min{{end}}
-          {{if .Movie.Rating}} · {{call .T "movie.rating"}}: {{.Movie.Rating}}/10{{end}}
-        </p>
-        <p>{{.Movie.Overview}}</p>
-        <p><a href="/movies/{{.Movie.ID}}/edit">{{call .T "form.edit"}}</a> · <a href="/movies">{{call .T "movie.back"}}</a></p>
-        <h2>{{call .T "nav.queue"}}</h2>
-        <form class="queue" method="post" action="/movies/{{.Movie.ID}}/queue">
-          <input type="hidden" name="kind" value="current">
-          <button type="submit">{{call .T "queue.add_current"}}</button>
-        </form>
-        <form class="queue" method="post" action="/movies/{{.Movie.ID}}/queue">
-          <input type="hidden" name="kind" value="backup">
-          <button type="submit">{{call .T "queue.add_backup"}}</button>
-        </form>
-        <form class="queue" method="post" action="/queue/{{.Movie.ID}}/remove">
-          <button type="submit">{{call .T "queue.remove"}}</button>
-        </form>
-
-        <h2>{{call .T "state.status"}}</h2>
-        <form method="post" action="/movies/{{.Movie.ID}}/state">
-          <label>{{call .T "state.status"}}
-            <select name="status">
-              {{$root := .}}
-              {{range .Statuses}}<option value="{{.}}" {{if eq . $root.Movie.Status}}selected{{end}}>{{.}}</option>{{end}}
-            </select>
-          </label>
-          <label>{{call .T "state.rating"}}
-            <input name="rating" type="number" min="1" max="10" value="{{if .Movie.Rating}}{{.Movie.Rating}}{{end}}">
-          </label>
-          <label>{{call .T "state.review"}}
-            <textarea name="review" rows="3">{{.Movie.Review}}</textarea>
-          </label>
-          <label><input type="checkbox" name="spoiler"> {{call .T "state.spoiler"}}</label>
-          <button type="submit">{{call .T "state.save"}}</button>
-        </form>
-      </div>
+{{template "nav" .}}
+<main class="page" id="main">
+  {{template "flash" .}}
+  <div class="detail">
+    <div class="detail__art">
+      {{if .Movie.Poster}}
+        <img src="{{.Movie.Poster}}" alt="{{call .T "movie.poster_alt"}} {{.Movie.Title}}">
+      {{else}}
+        <div class="card__art"><div class="card__fallback" aria-hidden="true">{{printf "%.1s" .Movie.Title}}</div></div>
+      {{end}}
     </div>
-  </main>
-  <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js') }</script>
+
+    <div>
+      <p class="eyebrow">{{call .T "nav.movies"}}</p>
+      <h1>{{.Movie.Title}}</h1>
+
+      <ul class="detail__meta">
+        {{if .Movie.Year}}<li><strong>{{.Movie.Year}}</strong></li>{{end}}
+        {{if .Movie.Runtime}}<li>{{.Movie.Runtime}} min</li>{{end}}
+        {{if .Movie.Rating}}<li>{{call .T "movie.rating"}} <strong>{{.Movie.Rating}}/10</strong></li>{{end}}
+        {{if .Movie.Status}}<li>{{call .T (printf "status.%s" .Movie.Status)}}</li>{{end}}
+      </ul>
+
+      {{if .Movie.Overview}}<p class="detail__overview">{{.Movie.Overview}}</p>{{end}}
+
+      <div class="detail__tools">
+        <form method="post" action="/movies/{{.Movie.ID}}/queue">
+          <input type="hidden" name="kind" value="current">
+          <button type="submit" class="btn--primary">+ {{call .T "queue.current"}}</button>
+        </form>
+        <form method="post" action="/movies/{{.Movie.ID}}/queue">
+          <input type="hidden" name="kind" value="backup">
+          <button type="submit">+ {{call .T "queue.backup"}}</button>
+        </form>
+        <form method="post" action="/queue/{{.Movie.ID}}/remove">
+          <input type="hidden" name="kind" value="current">
+          <button type="submit" class="ghost">{{call .T "queue.remove"}}</button>
+        </form>
+        <span class="spacer"></span>
+        <a class="btn" href="/movies/{{.Movie.ID}}/edit">{{call .T "form.edit"}}</a>
+      </div>
+
+      <section class="panel" aria-labelledby="state-title">
+        <h2 id="state-title">{{call .T "state.title"}}</h2>
+        <form method="post" action="/movies/{{.Movie.ID}}/state">
+          <div class="form-row">
+            <div class="field">
+              <label for="s-status">{{call .T "state.status"}}</label>
+              <select id="s-status" name="status">
+                {{$root := .}}
+                {{range .Statuses}}<option value="{{.}}" {{if eq . $root.Movie.Status}}selected{{end}}>{{call $root.T (printf "status.%s" .)}}</option>{{end}}
+              </select>
+            </div>
+            <div class="field">
+              <label for="s-rating">{{call .T "state.rating"}}</label>
+              <input id="s-rating" name="rating" type="number" min="1" max="10" value="{{if .Movie.Rating}}{{.Movie.Rating}}{{end}}" placeholder="—">
+            </div>
+          </div>
+          <div class="field">
+            <label for="s-review">{{call .T "state.review"}}</label>
+            <textarea id="s-review" name="review" rows="4" placeholder="{{call .T "state.review_ph"}}">{{.Movie.Review}}</textarea>
+          </div>
+          <div class="form-actions">
+            <label class="check"><input type="checkbox" name="spoiler"> {{call .T "state.spoiler"}}</label>
+            <span class="spacer"></span>
+            <button type="submit" class="btn--primary">{{call .T "state.save"}}</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </div>
+</main>
+{{template "foot" .}}
 </body>
 </html>
 {{end}}
