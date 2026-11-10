@@ -1,5 +1,11 @@
 /* PrAssisti — tema "cinema noturno".
-   Regra: hierarquia por espaço, peso e contraste. Cor é acento, não decoração. */
+   Regra: hierarquia por espaço, peso e contraste. Cor é acento, não decoração.
+
+   Contraste (WCAG AA, texto pequeno >= 4.5:1) medido contra a superfície mais
+   clara do tema (--surface-2 #272420):
+     --text 13.26 · --muted 6.67 · --faint 4.67 · --accent 8.02
+     --danger 4.68 · --accent-ink sobre --accent 8.88
+   Mexer em qualquer um destes tokens exige refazer a conta. */
 
 :root {
   /* paleta quente de sala de projeção (hex primeiro, oklch onde suportado) */
@@ -17,16 +23,16 @@
   --text: oklch(0.95 0.008 75);
   --muted: #b3a99b;
   --muted: oklch(0.75 0.012 70);
-  --faint: #8a8073;
-  --faint: oklch(0.62 0.012 70);
+  --faint: #968c7e; /* 4.67:1 sobre --surface-2; mínimo AA para texto pequeno */
+  --faint: oklch(0.66 0.012 70);
   --accent: #e8b163;
   --accent: oklch(0.80 0.13 72);
   --accent-strong: #f4c98a;
   --accent-strong: oklch(0.86 0.11 75);
   --accent-ink: #241a0c;
   --accent-ink: oklch(0.22 0.04 70);
-  --danger: #d4574a;
-  --danger: oklch(0.62 0.15 25);
+  --danger: #de6b5d; /* 4.68:1 sobre --surface-2 */
+  --danger: oklch(0.68 0.13 25);
 
   --radius: 3px;
   --radius-lg: 5px;
@@ -543,8 +549,8 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
 .queue__actions { display: flex; align-items: center; gap: 0.15rem; flex: none; }
 .queue__actions form { display: contents; }
 .queue__actions button {
-  min-height: 34px;
-  min-width: 34px;
+  min-height: 40px;
+  min-width: 40px;
   padding: 0 0.5rem;
   border-color: transparent;
   background: transparent;
