@@ -865,3 +865,21 @@ func TestMorePanelFormPreservesStatusAndSort(t *testing.T) {
 		t.Fatalf("form do Mais filtros precisa carregar a ordenação atual")
 	}
 }
+
+func TestStatusChipsOrder(t *testing.T) {
+	// A ordem da barra é a mesma de catalog.Statuses(): "Assistido" antes de
+	// "Assistindo", porque é o recorte mais consultado.
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies", nil))
+	body := rec.Body.String()
+
+	watched := strings.Index(body, ">Assistido<")
+	watching := strings.Index(body, ">Assistindo<")
+	if watched < 0 || watching < 0 {
+		t.Fatalf("chips de status ausentes")
+	}
+	if watched > watching {
+		t.Fatalf("Assistido (%d) deveria vir antes de Assistindo (%d)", watched, watching)
+	}
+}

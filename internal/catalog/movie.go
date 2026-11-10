@@ -80,7 +80,9 @@ func (in MovieInput) Validate() error {
 	return nil
 }
 
-func Statuses() []string { return []string{"planned", "watching", "watched", "dropped"} }
+// Statuses define a ordem exibida na barra de filtros e no select do filme.
+// "Assistido" vem antes de "Assistindo" porque é o recorte mais consultado.
+func Statuses() []string { return []string{"planned", "watched", "watching", "dropped"} }
 
 func validStatus(status string) bool {
 	for _, s := range Statuses() {
