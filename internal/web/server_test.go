@@ -390,3 +390,23 @@ func TestValidationErrorLocalized(t *testing.T) {
 		t.Fatalf("errText(pt) = %q", got)
 	}
 }
+
+func TestSetLangPersistsCookie(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/lang/en", nil))
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Header().Get("Set-Cookie"), "lang=en") {
+		t.Fatalf("cookie: %q", rec.Header().Get("Set-Cookie"))
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/login", nil)
+	req.AddCookie(&http.Cookie{Name: "lang", Value: "en"})
+	rec = httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "Sign in — Movie Backlog") {
+		t.Fatalf("esperava en com cookie")
+	}
+}

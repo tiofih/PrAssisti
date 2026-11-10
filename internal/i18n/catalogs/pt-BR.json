@@ -56,9 +56,6 @@
   "form.poster": {
     "other": "Pôster (caminho ou URL)"
   },
-  "form.kind": {
-    "other": "Tipo"
-  },
   "form.save": {
     "other": "Salvar"
   },
@@ -133,9 +130,6 @@
   },
   "login.submit": {
     "other": "Entrar"
-  },
-  "login.error": {
-    "other": "Credenciais inválidas"
   },
   "nav.logout": {
     "other": "Sair"
@@ -217,9 +211,6 @@
   },
   "err.too_many": {
     "other": "Muitas tentativas; tente novamente mais tarde"
-  },
-  "err.not_found": {
-    "other": "Não encontrado"
   },
   "kind.filmes": {
     "other": "Filmes"

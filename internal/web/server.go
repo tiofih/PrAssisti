@@ -126,6 +126,7 @@ func (s *Server) Routes() http.Handler {
 	app.HandleFunc("GET /stats", s.stats)
 
 	root := http.NewServeMux()
+	root.HandleFunc("GET /lang/{code}", s.setLang)
 	root.HandleFunc("GET /login", s.loginForm)
 	root.HandleFunc("POST /login", s.login)
 	root.HandleFunc("POST /logout", s.logout)
@@ -212,6 +213,28 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 		}
 		http.Error(w, s.bundle.T(s.defaultLocale, "err.unauthorized"), http.StatusUnauthorized)
 	})
+}
+
+func (s *Server) setLang(w http.ResponseWriter, r *http.Request) {
+	code := r.PathValue("code")
+	if code != "pt-BR" && code != "en" {
+		http.NotFound(w, r)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     "lang",
+		Value:    code,
+		Path:     "/",
+		MaxAge:   365 * 24 * 3600,
+		SameSite: http.SameSiteLaxMode,
+	})
+	target := "/movies"
+	if ref := r.Header.Get("Referer"); ref != "" {
+		if u, err := url.Parse(ref); err == nil && sameHost(ref, r.Host) {
+			target = u.RequestURI()
+		}
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 func (s *Server) loginForm(w http.ResponseWriter, r *http.Request) {

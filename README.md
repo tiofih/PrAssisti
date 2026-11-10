@@ -55,6 +55,14 @@ make restore DUMP=.../db-....dump VAULT_TAR=.../vault-....tar.gz
 - Agendado no cron do host: `15 3 * * *` → log em `/var/log/prassisti-backup.log`.
 - Restauração validada em banco scratch (contagens idênticas) antes de entrar no ar.
 
+## i18n
+
+- Catálogos em `internal/i18n/catalogs/` (**pt-BR** padrão + en), 79 chaves cada.
+- Precedência: `?lang=` → cookie `lang` → `Accept-Language` (por q-value) → `DEFAULT_LOCALE`.
+- Seletor **PT / EN** no header, persistido em cookie por 1 ano.
+- Cobertura: 100% das strings de UI (templates, atributos e mensagens de erro) passam
+  pelo catálogo; ficam de fora apenas símbolos (↑ ↓ ✕) e unidades (`min`, `h`).
+
 ## Auth
 
 - Bootstrap no primeiro start: `ADMIN_USER` + `ADMIN_PASSWORD`. Se `ADMIN_PASSWORD`

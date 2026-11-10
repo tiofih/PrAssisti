@@ -56,9 +56,6 @@
   "form.poster": {
     "other": "Poster (path or URL)"
   },
-  "form.kind": {
-    "other": "Type"
-  },
   "form.save": {
     "other": "Save"
   },
@@ -133,9 +130,6 @@
   },
   "login.submit": {
     "other": "Sign in"
-  },
-  "login.error": {
-    "other": "Invalid credentials"
   },
   "nav.logout": {
     "other": "Log out"
@@ -217,9 +211,6 @@
   },
   "err.too_many": {
     "other": "Too many attempts; try again later"
-  },
-  "err.not_found": {
-    "other": "Not found"
   },
   "kind.filmes": {
     "other": "Movies"

@@ -19,6 +19,7 @@
 <body>
   <form method="post" action="/login">
     <h1>{{call .T "login.title"}}</h1>
+    <p><a href="/lang/pt-BR">PT</a> · <a href="/lang/en">EN</a></p>
     {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
     <input name="username" placeholder="{{call .T "login.user"}}" autocomplete="username" required>
     <input name="password" type="password" placeholder="{{call .T "login.password"}}" autocomplete="current-password" required>
