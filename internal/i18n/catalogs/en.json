@@ -94,5 +94,32 @@
   },
   "state.save": {
     "other": "Save state"
+  },
+  "nav.queue": {
+    "other": "Queue"
+  },
+  "queue.current": {
+    "other": "Current queue"
+  },
+  "queue.backup": {
+    "other": "Backup"
+  },
+  "queue.empty": {
+    "other": "Queue is empty."
+  },
+  "queue.add_current": {
+    "other": "+ current queue"
+  },
+  "queue.add_backup": {
+    "other": "+ backup"
+  },
+  "queue.remove": {
+    "other": "remove"
+  },
+  "queue.up": {
+    "other": "move up"
+  },
+  "queue.down": {
+    "other": "move down"
   }
 }

@@ -1,0 +1,62 @@
+{{define "queue"}}
+<!doctype html>
+<html lang="{{.Locale}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{call .T "nav.queue"}} — {{call .T "app.title"}}</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #111; color: #eee; }
+    header { padding: 1rem 1.5rem; border-bottom: 1px solid #2a2a2a; }
+    header a { color: #eee; font-weight: 700; text-decoration: none; }
+    main { padding: 1.5rem; display: flex; gap: 2rem; flex-wrap: wrap; }
+    section { min-width: 280px; }
+    ol { list-style: none; padding: 0; margin: 0; }
+    li { display: flex; align-items: center; gap: .4rem; padding: .45rem 0; border-bottom: 1px solid #222; }
+    li a { color: #eee; text-decoration: none; flex: 1; }
+    form { display: inline; }
+    button { cursor: pointer; padding: .25rem .5rem; border-radius: .35rem; border: 1px solid #333; background: #1a1a1a; color: #eee; }
+    button.danger { color: #f87171; }
+    .empty { color: #777; }
+  </style>
+</head>
+<body>
+  <header><a href="/movies">{{call .T "app.title"}}</a> · <a href="/movies">{{call .T "nav.movies"}}</a> · <a href="/queue">{{call .T "nav.queue"}}</a></header>
+  <main>
+    <section>
+      <h2>{{call .T "queue.current"}}</h2>
+      <ol>
+        {{$root := .}}
+        {{range .Current}}
+          <li>
+            <a href="/movies/{{.MovieID}}">{{.Title}}{{if .Year}} ({{.Year}}){{end}}</a>
+            <form method="post" action="/queue/{{.MovieID}}/move"><input type="hidden" name="dir" value="up"><button title="{{call $root.T "queue.up"}}">↑</button></form>
+            <form method="post" action="/queue/{{.MovieID}}/move"><input type="hidden" name="dir" value="down"><button title="{{call $root.T "queue.down"}}">↓</button></form>
+            <form method="post" action="/queue/{{.MovieID}}/remove"><button class="danger" title="{{call $root.T "queue.remove"}}">✕</button></form>
+          </li>
+        {{else}}
+          <li class="empty">{{call .T "queue.empty"}}</li>
+        {{end}}
+      </ol>
+    </section>
+    <section>
+      <h2>{{call .T "queue.backup"}}</h2>
+      <ol>
+        {{$root := .}}
+        {{range .Backup}}
+          <li>
+            <a href="/movies/{{.MovieID}}">{{.Title}}{{if .Year}} ({{.Year}}){{end}}</a>
+            <form method="post" action="/queue/{{.MovieID}}/move"><input type="hidden" name="dir" value="up"><button title="{{call $root.T "queue.up"}}">↑</button></form>
+            <form method="post" action="/queue/{{.MovieID}}/move"><input type="hidden" name="dir" value="down"><button title="{{call $root.T "queue.down"}}">↓</button></form>
+            <form method="post" action="/queue/{{.MovieID}}/remove"><button class="danger" title="{{call $root.T "queue.remove"}}">✕</button></form>
+          </li>
+        {{else}}
+          <li class="empty">{{call .T "queue.empty"}}</li>
+        {{end}}
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
+{{end}}

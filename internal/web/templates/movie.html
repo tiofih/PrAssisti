@@ -17,7 +17,7 @@
   </style>
 </head>
 <body>
-  <header><a href="/movies">{{call .T "app.title"}}</a></header>
+  <header><a href="/movies">{{call .T "app.title"}}</a> · <a href="/movies">{{call .T "nav.movies"}}</a> · <a href="/queue">{{call .T "nav.queue"}}</a></header>
   <main>
     <div class="layout">
       {{if .Movie.Poster}}<img src="{{.Movie.Poster}}" alt="{{.Movie.Title}}">{{end}}
@@ -30,6 +30,19 @@
         </p>
         <p>{{.Movie.Overview}}</p>
         <p><a href="/movies/{{.Movie.ID}}/edit">{{call .T "form.edit"}}</a> · <a href="/movies">{{call .T "movie.back"}}</a></p>
+        <h2>{{call .T "nav.queue"}}</h2>
+        <form class="queue" method="post" action="/movies/{{.Movie.ID}}/queue">
+          <input type="hidden" name="kind" value="current">
+          <button type="submit">{{call .T "queue.add_current"}}</button>
+        </form>
+        <form class="queue" method="post" action="/movies/{{.Movie.ID}}/queue">
+          <input type="hidden" name="kind" value="backup">
+          <button type="submit">{{call .T "queue.add_backup"}}</button>
+        </form>
+        <form class="queue" method="post" action="/queue/{{.Movie.ID}}/remove">
+          <button type="submit">{{call .T "queue.remove"}}</button>
+        </form>
+
         <h2>{{call .T "state.status"}}</h2>
         <form method="post" action="/movies/{{.Movie.ID}}/state">
           <label>{{call .T "state.status"}}

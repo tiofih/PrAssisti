@@ -13,11 +13,17 @@ import (
 )
 
 type fakeCatalog struct {
-	movies  []catalog.Movie
-	err     error
-	created catalog.MovieInput
-	deleted int64
-	state   catalog.UserState
+	movies    []catalog.Movie
+	err       error
+	created   catalog.MovieInput
+	deleted   int64
+	state     catalog.UserState
+	current   []catalog.QueueItem
+	backup    []catalog.QueueItem
+	queued    int64
+	queueKind string
+	removed   int64
+	movedDir  int
 }
 
 func (f *fakeCatalog) List(context.Context, string, int64, catalog.Filter) ([]catalog.Movie, error) {
@@ -48,6 +54,25 @@ func (f *fakeCatalog) Delete(_ context.Context, id int64) error {
 
 func (f *fakeCatalog) SetUserState(_ context.Context, _, _ int64, st catalog.UserState) error {
 	f.state = st
+	return f.err
+}
+
+func (f *fakeCatalog) ListQueue(context.Context, int64) ([]catalog.QueueItem, []catalog.QueueItem, error) {
+	return f.current, f.backup, f.err
+}
+
+func (f *fakeCatalog) AddToQueue(_ context.Context, _, movieID int64, kind string) error {
+	f.queued, f.queueKind = movieID, kind
+	return f.err
+}
+
+func (f *fakeCatalog) RemoveFromQueue(_ context.Context, _, movieID int64) error {
+	f.removed = movieID
+	return f.err
+}
+
+func (f *fakeCatalog) MoveQueueItem(_ context.Context, _, _ int64, dir int) error {
+	f.movedDir = dir
 	return f.err
 }
 
@@ -155,5 +180,48 @@ func TestUpdateState(t *testing.T) {
 	}
 	if fake.state.Status != "watched" || fake.state.Rating != 9 || !fake.state.Spoiler {
 		t.Fatalf("state = %+v", fake.state)
+	}
+}
+
+func TestQueuePage(t *testing.T) {
+	fake := &fakeCatalog{
+		current: []catalog.QueueItem{{MovieID: 1, Title: "Bacurau", Year: 2019}},
+		backup:  []catalog.QueueItem{{MovieID: 2, Title: "Nimona", Year: 2023}},
+	}
+	srv := newServer(t, fake)
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/queue", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "Bacurau") || !strings.Contains(body, "Nimona") {
+		t.Fatalf("fila não renderizada:\n%s", body)
+	}
+}
+
+func TestAddToQueue(t *testing.T) {
+	fake := &fakeCatalog{}
+	srv := newServer(t, fake)
+	form := url.Values{"kind": {"backup"}}
+	req := httptest.NewRequest(http.MethodPost, "/movies/9/queue", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || fake.queued != 9 || fake.queueKind != "backup" {
+		t.Fatalf("status=%d queued=%d kind=%q", rec.Code, fake.queued, fake.queueKind)
+	}
+}
+
+func TestMoveQueue(t *testing.T) {
+	fake := &fakeCatalog{}
+	srv := newServer(t, fake)
+	form := url.Values{"dir": {"up"}}
+	req := httptest.NewRequest(http.MethodPost, "/queue/9/move", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || fake.movedDir != -1 {
+		t.Fatalf("status=%d dir=%d", rec.Code, fake.movedDir)
 	}
 }

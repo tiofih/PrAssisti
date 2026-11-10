@@ -121,3 +121,67 @@ func TestStoreCRUD(t *testing.T) {
 		t.Fatalf("Get after delete = %v, want ErrNotFound", err)
 	}
 }
+
+func TestStoreQueue(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, queue_items RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+
+	store := NewStore(pool)
+	userID, _ := store.EnsureUser(ctx, "queue")
+	a, err := store.Create(ctx, userID, MovieInput{Title: "Primeiro", Year: 2001})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := store.Create(ctx, userID, MovieInput{Title: "Segundo", Year: 2002})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := store.AddToQueue(ctx, userID, a, QueueCurrent); err != nil {
+		t.Fatalf("add current: %v", err)
+	}
+	if err := store.AddToQueue(ctx, userID, b, QueueCurrent); err != nil {
+		t.Fatalf("add current 2: %v", err)
+	}
+	if err := store.AddToQueue(ctx, userID, a, QueueBackup); err != nil {
+		t.Fatalf("mover para backup: %v", err)
+	}
+
+	current, backup, err := store.ListQueue(ctx, userID)
+	if err != nil {
+		t.Fatalf("ListQueue: %v", err)
+	}
+	if len(current) != 1 || current[0].Title != "Segundo" {
+		t.Fatalf("current = %+v", current)
+	}
+	if len(backup) != 1 || backup[0].Title != "Primeiro" {
+		t.Fatalf("backup = %+v", backup)
+	}
+
+	if err := store.MoveQueueItem(ctx, userID, b, -1); err != nil {
+		t.Fatalf("move: %v", err)
+	}
+	if err := store.RemoveFromQueue(ctx, userID, b); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	current, backup, _ = store.ListQueue(ctx, userID)
+	if len(current) != 0 || len(backup) != 1 {
+		t.Fatalf("após remover: current=%+v backup=%+v", current, backup)
+	}
+}

@@ -31,7 +31,7 @@ de `POSTER_DIR` (no compose, o diretório do vault montado como read-only).
 
 ```bash
 make test              # unitários, sem banco
-make test-integration  # precisa de Postgres em TEST_DATABASE_URL
+make test-integration  # precisa de Postgres em TEST_DATABASE_URL (roda com -p 1)
 ```
 
 ## Estrutura
@@ -59,6 +59,10 @@ internal/web        rotas, handlers e templates
 | POST | `/movies/{id}` | atualiza |
 | POST | `/movies/{id}/delete` | exclui |
 | POST | `/movies/{id}/state` | status/nota/resenha |
+| GET | `/queue` | fila atual + backup |
+| POST | `/movies/{id}/queue` | entra na fila (`kind=current|backup`) |
+| POST | `/queue/{id}/move` | reordena (`dir=up|down`) |
+| POST | `/queue/{id}/remove` | sai da fila |
 
 ## Sync com o vault
 

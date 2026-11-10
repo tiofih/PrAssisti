@@ -18,7 +18,7 @@
   </style>
 </head>
 <body>
-  <header><a href="/movies">{{call .T "app.title"}}</a></header>
+  <header><a href="/movies">{{call .T "app.title"}}</a> · <a href="/movies">{{call .T "nav.movies"}}</a> · <a href="/queue">{{call .T "nav.queue"}}</a></header>
   <main>
     <h1>{{call .T "form.edit"}}: {{.Movie.Title}}</h1>
     <form method="post" action="/movies/{{.Movie.ID}}">

@@ -94,5 +94,32 @@
   },
   "state.save": {
     "other": "Salvar estado"
+  },
+  "nav.queue": {
+    "other": "Fila"
+  },
+  "queue.current": {
+    "other": "Fila atual"
+  },
+  "queue.backup": {
+    "other": "Backup"
+  },
+  "queue.empty": {
+    "other": "Fila vazia."
+  },
+  "queue.add_current": {
+    "other": "+ fila atual"
+  },
+  "queue.add_backup": {
+    "other": "+ backup"
+  },
+  "queue.remove": {
+    "other": "remover"
+  },
+  "queue.up": {
+    "other": "subir"
+  },
+  "queue.down": {
+    "other": "descer"
   }
 }

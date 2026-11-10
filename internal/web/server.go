@@ -23,6 +23,10 @@ type Catalog interface {
 	Update(ctx context.Context, id int64, in catalog.MovieInput) error
 	Delete(ctx context.Context, id int64) error
 	SetUserState(ctx context.Context, userID, movieID int64, st catalog.UserState) error
+	ListQueue(ctx context.Context, userID int64) ([]catalog.QueueItem, []catalog.QueueItem, error)
+	AddToQueue(ctx context.Context, userID, movieID int64, kind string) error
+	RemoveFromQueue(ctx context.Context, userID, movieID int64) error
+	MoveQueueItem(ctx context.Context, userID, movieID int64, dir int) error
 }
 
 type Searcher interface {
@@ -48,6 +52,8 @@ type pageData struct {
 	Locale   string
 	UserID   int64
 	Movies   []catalog.Movie
+	Current  []catalog.QueueItem
+	Backup   []catalog.QueueItem
 	Movie    catalog.Movie
 	Filter   catalog.Filter
 	Form     catalog.MovieInput
@@ -76,6 +82,10 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /movies/{id}", s.updateMovie)
 	mux.HandleFunc("POST /movies/{id}/delete", s.deleteMovie)
 	mux.HandleFunc("POST /movies/{id}/state", s.updateState)
+	mux.HandleFunc("GET /queue", s.queue)
+	mux.HandleFunc("POST /movies/{id}/queue", s.addToQueue)
+	mux.HandleFunc("POST /queue/{id}/remove", s.removeFromQueue)
+	mux.HandleFunc("POST /queue/{id}/move", s.moveQueue)
 	if s.posterDir != "" {
 		mux.Handle("GET /posters/", http.StripPrefix("/posters/", http.FileServer(http.Dir(s.posterDir))))
 	}
@@ -244,6 +254,85 @@ func (s *Server) updateState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/movies/%d", id), http.StatusSeeOther)
+}
+
+func (s *Server) queue(w http.ResponseWriter, r *http.Request) {
+	locale := s.locale(r)
+	current, backup, err := s.cat.ListQueue(r.Context(), s.userID)
+	if err != nil {
+		slog.Error("list queue", "error", err)
+		http.Error(w, "erro ao carregar a fila", http.StatusBadGateway)
+		return
+	}
+	for i := range current {
+		current[i].Poster = posterURL(current[i].Poster)
+	}
+	for i := range backup {
+		backup[i].Poster = posterURL(backup[i].Poster)
+	}
+	s.render(w, "queue", pageData{
+		T:       s.bundle.Func(locale),
+		Locale:  locale,
+		UserID:  s.userID,
+		Current: current,
+		Backup:  backup,
+	})
+}
+
+func (s *Server) addToQueue(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "formulário inválido", http.StatusBadRequest)
+		return
+	}
+	kind := r.FormValue("kind")
+	if !catalog.ValidQueueKind(kind) {
+		http.Error(w, "tipo de fila inválido", http.StatusBadRequest)
+		return
+	}
+	if err := s.cat.AddToQueue(r.Context(), s.userID, id, kind); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/movies/%d", id), http.StatusSeeOther)
+}
+
+func (s *Server) removeFromQueue(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := s.cat.RemoveFromQueue(r.Context(), s.userID, id); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	http.Redirect(w, r, "/queue", http.StatusSeeOther)
+}
+
+func (s *Server) moveQueue(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "formulário inválido", http.StatusBadRequest)
+		return
+	}
+	dir := 1
+	if r.FormValue("dir") == "up" {
+		dir = -1
+	}
+	if err := s.cat.MoveQueueItem(r.Context(), s.userID, id, dir); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	http.Redirect(w, r, "/queue", http.StatusSeeOther)
 }
 
 func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
