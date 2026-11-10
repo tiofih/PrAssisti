@@ -19,6 +19,7 @@ import (
 	"github.com/tiofih/PrAssisti/internal/auth"
 	"github.com/tiofih/PrAssisti/internal/catalog"
 	"github.com/tiofih/PrAssisti/internal/i18n"
+	"github.com/tiofih/PrAssisti/internal/markdown"
 	"github.com/tiofih/PrAssisti/internal/tmdb"
 )
 
@@ -116,6 +117,7 @@ type pageData struct {
 	MaxRating int
 
 	Movie    catalog.Movie
+	Review   template.HTML // resenha em Markdown já convertida
 	Form     catalog.MovieInput
 	Results  []tmdb.Movie
 	Query    string
@@ -744,6 +746,7 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		Title:     movie.Title,
 		Nav:       "movies",
 		Movie:     movie,
+		Review:    template.HTML(markdown.RenderHTML(movie.Review)), //nolint:gosec // HTML já sanitizado pelo goldmark
 		Statuses:  catalog.Statuses(),
 		Flash:     flash,
 		FlashUndo: undo,

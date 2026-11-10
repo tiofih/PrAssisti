@@ -712,6 +712,49 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
 }
 .panel form { display: grid; gap: 1rem; }
 
+.review {
+  color: var(--text);
+  margin-bottom: 1.25rem;
+}
+
+/* O formulário de estado fica atrás de um disclosure: ler a resenha é o
+   caminho comum, editar é ocasional. */
+.edit-state { border-top: 1px solid var(--line-soft); }
+.edit-state > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--step--1);
+  color: var(--muted);
+}
+.edit-state > summary::-webkit-details-marker { display: none; }
+.edit-state > summary::after { content: "▾"; font-size: 0.7rem; }
+.edit-state[open] > summary::after { transform: rotate(180deg); }
+.edit-state > form { padding-top: 0.5rem; }
+.review p { max-width: 62ch; color: var(--muted); margin-bottom: 0.7em; }
+.review p:last-child { margin-bottom: 0; }
+.review ul, .review ol { max-width: 62ch; color: var(--muted); padding-left: 1.2rem; margin: 0 0 0.7em; }
+.review li { margin-bottom: 0.25rem; }
+.review blockquote {
+  border-left: 2px solid var(--accent);
+  padding-left: 0.9rem;
+  color: var(--muted);
+  font-style: italic;
+  margin: 0 0 0.7em;
+}
+.review strong { color: var(--text); }
+.review a { color: var(--accent-strong); }
+.review code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+  background: var(--surface-2);
+  padding: 0.1em 0.35em;
+  border-radius: 2px;
+}
+
 /* ---------- estatísticas ---------- */
 
 .metrics {

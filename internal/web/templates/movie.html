@@ -49,6 +49,9 @@
 
       <section class="panel" aria-labelledby="state-title">
         <h2 id="state-title">{{call .T "state.title"}}</h2>
+        {{if .Review}}<div class="review">{{.Review}}</div>{{end}}
+        <details class="edit-state"{{if not .Review}} open{{end}}>
+          <summary>{{call .T "state.edit"}}</summary>
         <form method="post" action="/movies/{{.Movie.ID}}/state">
           <div class="form-row">
             <div class="field">
@@ -73,6 +76,7 @@
             <button type="submit" class="btn--primary">{{call .T "state.save"}}</button>
           </div>
         </form>
+        </details>
       </section>
     </div>
   </div>
