@@ -376,5 +376,8 @@
   },
   "sort.title": {
     "other": "Title A–Z"
+  },
+  "state.edit": {
+    "other": "Edit record"
   }
 }

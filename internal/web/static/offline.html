@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171512">
+  <title>Sem conexão — Backlog de Filmes</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 1.5rem;
+      background: #171512;
+      color: #f2ede5;
+      font-family: ui-sans-serif, "Avenir Next", "Segoe UI", system-ui, sans-serif;
+      text-align: center;
+    }
+    main { max-width: 34ch; display: grid; gap: 0.9rem; justify-items: center; }
+    h1 {
+      font-family: ui-serif, "Iowan Old Style", Palatino, Georgia, serif;
+      font-size: 2rem;
+      font-weight: 600;
+      line-height: 1.15;
+      margin: 0;
+    }
+    p { margin: 0; color: #b3a99b; }
+    button {
+      margin-top: 0.5rem;
+      min-height: 44px;
+      padding: 0.6rem 1.2rem;
+      font: inherit;
+      font-weight: 600;
+      color: #241a0c;
+      background: #e8b163;
+      border: 0;
+      border-radius: 3px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Sem conexão</h1>
+    <p>O catálogo vem do servidor, então esta tela precisa de rede. Os pôsteres já visitados continuam guardados.</p>
+    <button type="button" onclick="location.reload()">Tentar de novo</button>
+  </main>
+</body>
+</html>

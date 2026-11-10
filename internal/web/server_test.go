@@ -542,3 +542,27 @@ func TestMoviesFilterPanelStartsClosedOnMobile(t *testing.T) {
 		t.Fatalf("summary do painel sem rótulo")
 	}
 }
+
+func TestMovieReviewRendersMarkdown(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{
+		ID: 1, Title: "Bacurau", Review: "Foi **ótimo** e tem uma lista:\n\n- som\n- imagem",
+	}}})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `<div class="review">`) {
+		t.Fatalf("resenha não renderizada:\n%s", body)
+	}
+	if !strings.Contains(body, "<strong>ótimo</strong>") || !strings.Contains(body, "<li>som</li>") {
+		t.Fatalf("markdown da resenha não convertido:\n%s", body)
+	}
+}
+
+func TestMovieWithoutReviewOmitsBlock(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1", nil))
+	if strings.Contains(rec.Body.String(), `<div class="review">`) {
+		t.Fatalf("bloco de resenha não deveria aparecer sem resenha")
+	}
+}

@@ -1,11 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#111111"/>
-  <rect x="96" y="128" width="320" height="256" rx="24" fill="#2563eb"/>
-  <g fill="#111111">
-    <rect x="128" y="160" width="32" height="32"/><rect x="128" y="224" width="32" height="32"/>
-    <rect x="128" y="288" width="32" height="32"/><rect x="128" y="352" width="32" height="32"/>
-    <rect x="352" y="160" width="32" height="32"/><rect x="352" y="224" width="32" height="32"/>
-    <rect x="352" y="288" width="32" height="32"/><rect x="352" y="352" width="32" height="32"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Backlog de Filmes">
+  <rect width="512" height="512" fill="#171512"/>
+  <g>
+    <rect x="116" y="153" width="280" height="210" rx="20" fill="#e8b163"/>
+    <g fill="#171512">
+      <rect x="140" y="177" width="26" height="26"/>
+      <rect x="140" y="233" width="26" height="26"/>
+      <rect x="140" y="289" width="26" height="26"/>
+      <rect x="346" y="177" width="26" height="26"/>
+      <rect x="346" y="233" width="26" height="26"/>
+      <rect x="346" y="289" width="26" height="26"/>
+      <circle cx="256" cy="258" r="48"/>
+    </g>
   </g>
-  <circle cx="256" cy="256" r="56" fill="#111111"/>
 </svg>
