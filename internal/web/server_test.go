@@ -724,3 +724,41 @@ func TestHandlerErrorDoesNotLeakInternals(t *testing.T) {
 		t.Fatalf("esperava mensagem genérica:\n%s", body)
 	}
 }
+
+func TestSpoilerReviewIsHiddenByDefault(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{
+		ID: 1, Title: "Bacurau", Review: "O final é **isto**.", Spoiler: true,
+	}}})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1", nil))
+	body := rec.Body.String()
+
+	if !strings.Contains(body, `class="review review--spoiler"`) {
+		t.Fatalf("resenha com spoiler deveria vir dentro de um disclosure:\n%s", body)
+	}
+	if !strings.Contains(body, "mostrar mesmo assim") {
+		t.Fatalf("faltou o rótulo de revelar spoiler")
+	}
+	if !strings.Contains(body, `name="spoiler" checked`) {
+		t.Fatalf("checkbox deveria refletir o spoiler gravado")
+	}
+}
+
+func TestPlainReviewStaysVisible(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{
+		ID: 1, Title: "Bacurau", Review: "Sem spoiler.", Spoiler: false,
+	}}})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1", nil))
+	body := rec.Body.String()
+
+	if strings.Contains(body, "review--spoiler") {
+		t.Fatalf("resenha sem spoiler não deveria estar escondida")
+	}
+	if !strings.Contains(body, `class="review"`) {
+		t.Fatalf("resenha deveria estar visível")
+	}
+	if strings.Contains(body, `name="spoiler" checked`) {
+		t.Fatalf("checkbox não pode vir marcado")
+	}
+}

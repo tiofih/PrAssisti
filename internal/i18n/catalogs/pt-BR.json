@@ -397,5 +397,8 @@
   },
   "err.generic": {
     "other": "Não deu para concluir. Os detalhes ficaram no log do servidor."
+  },
+  "state.reveal_spoiler": {
+    "other": "Esta resenha tem spoiler — mostrar mesmo assim"
   }
 }

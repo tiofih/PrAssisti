@@ -397,5 +397,8 @@
   },
   "err.generic": {
     "other": "Could not complete. Details went to the server log."
+  },
+  "state.reveal_spoiler": {
+    "other": "This review has spoilers — show anyway"
   }
 }
