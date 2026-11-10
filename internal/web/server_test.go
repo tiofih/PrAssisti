@@ -358,3 +358,35 @@ func TestPWAAssets(t *testing.T) {
 		}
 	}
 }
+
+func TestLocaleNegotiation(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	cases := []struct {
+		header string
+		want   string
+	}{
+		{"pt-BR,pt;q=0.9,en;q=0.8", "Entrar — Backlog de Filmes"},
+		{"en-US,en;q=0.9,pt-BR;q=0.8", "Sign in — Movie Backlog"},
+		{"en-US;q=0.9,en;q=0.8,pt-BR;q=0.95", "Entrar — Backlog de Filmes"},
+		{"fr-FR,fr;q=0.9", "Entrar — Backlog de Filmes"},
+	}
+	for _, tc := range cases {
+		req := httptest.NewRequest(http.MethodGet, "/login", nil)
+		req.Header.Set("Accept-Language", tc.header)
+		rec := httptest.NewRecorder()
+		srv.Routes().ServeHTTP(rec, req)
+		if !strings.Contains(rec.Body.String(), tc.want) {
+			t.Fatalf("%q: esperava %q:\n%s", tc.header, tc.want, rec.Body.String())
+		}
+	}
+}
+
+func TestValidationErrorLocalized(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	if got := srv.errText("en", catalog.ErrTitleRequired); got != "Title is required" {
+		t.Fatalf("errText(en) = %q", got)
+	}
+	if got := srv.errText("pt-BR", catalog.ErrInvalidRating); got != "Nota deve ficar entre 1 e 10" {
+		t.Fatalf("errText(pt) = %q", got)
+	}
+}

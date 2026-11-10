@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -152,12 +153,12 @@ func (s *Server) sameOrigin(next http.Handler) http.Handler {
 		default:
 			if origin := r.Header.Get("Origin"); origin != "" {
 				if !sameHost(origin, r.Host) {
-					http.Error(w, "origem inválida", http.StatusForbidden)
+					http.Error(w, s.bundle.T(s.defaultLocale, "err.origin"), http.StatusForbidden)
 					return
 				}
 			} else if ref := r.Header.Get("Referer"); ref != "" {
 				if !sameHost(ref, r.Host) {
-					http.Error(w, "origem inválida", http.StatusForbidden)
+					http.Error(w, s.bundle.T(s.defaultLocale, "err.origin"), http.StatusForbidden)
 					return
 				}
 			}
@@ -209,7 +210,7 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
-		http.Error(w, "não autenticado", http.StatusUnauthorized)
+		http.Error(w, s.bundle.T(s.defaultLocale, "err.unauthorized"), http.StatusUnauthorized)
 	})
 }
 
@@ -225,27 +226,27 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "formulário inválido", http.StatusBadRequest)
+		http.Error(w, s.bundle.T(s.locale(r), "err.form"), http.StatusBadRequest)
 		return
 	}
 	username := r.FormValue("username")
 	key := hostOnly(r.RemoteAddr) + "|" + strings.ToLower(username)
 	if !s.loginLimiter.Allowed(key) {
 		w.WriteHeader(http.StatusTooManyRequests)
-		s.render(w, "login", pageData{T: s.bundle.Func(locale), Locale: locale, Error: "muitas tentativas; tente novamente mais tarde"})
+		s.render(w, "login", pageData{T: s.bundle.Func(locale), Locale: locale, Error: s.bundle.T(locale, "err.too_many")})
 		return
 	}
 	uid, err := s.auth.Authenticate(r.Context(), username, r.FormValue("password"))
 	if err != nil {
 		s.loginLimiter.Fail(key)
 		w.WriteHeader(http.StatusUnauthorized)
-		s.render(w, "login", pageData{T: s.bundle.Func(locale), Locale: locale, Error: "credenciais inválidas"})
+		s.render(w, "login", pageData{T: s.bundle.Func(locale), Locale: locale, Error: s.bundle.T(locale, "err.invalid_credentials")})
 		return
 	}
 	s.loginLimiter.Reset(key)
 	token, err := s.auth.CreateSession(r.Context(), uid)
 	if err != nil {
-		http.Error(w, "erro ao criar sessão", http.StatusInternalServerError)
+		http.Error(w, s.bundle.T(locale, "err.session"), http.StatusInternalServerError)
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
@@ -287,7 +288,7 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 	movies, err := s.cat.List(r.Context(), locale, s.userIDFor(r), filter)
 	if err != nil {
 		slog.Error("list movies", "error", err)
-		http.Error(w, "erro ao listar filmes", http.StatusBadGateway)
+		http.Error(w, s.bundle.T(locale, "err.list_movies"), http.StatusBadGateway)
 		return
 	}
 	for i := range movies {
@@ -326,7 +327,7 @@ func (s *Server) newMovieForm(w http.ResponseWriter, r *http.Request) {
 func (s *Server) createMovie(w http.ResponseWriter, r *http.Request) {
 	locale := s.locale(r)
 	if err := r.ParseForm(); err != nil {
-		s.renderFormError(w, r, "new", locale, catalog.MovieInput{}, err.Error())
+		s.renderFormError(w, r, "new", locale, catalog.MovieInput{}, s.errText(locale, err))
 		return
 	}
 
@@ -334,7 +335,7 @@ func (s *Server) createMovie(w http.ResponseWriter, r *http.Request) {
 	if tmdbID, _ := strconv.ParseInt(r.FormValue("tmdb_id"), 10, 64); tmdbID > 0 && s.search != nil {
 		movie, err := s.search.Get(r.Context(), tmdbID)
 		if err != nil {
-			s.renderFormError(w, r, "new", locale, in, err.Error())
+			s.renderFormError(w, r, "new", locale, in, s.errText(locale, err))
 			return
 		}
 		in = inputFromTMDB(movie)
@@ -342,7 +343,7 @@ func (s *Server) createMovie(w http.ResponseWriter, r *http.Request) {
 
 	id, err := s.cat.Create(r.Context(), s.userIDFor(r), in)
 	if err != nil {
-		s.renderFormError(w, r, "new", locale, in, err.Error())
+		s.renderFormError(w, r, "new", locale, in, s.errText(locale, err))
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/movies/%d", id), http.StatusSeeOther)
@@ -362,7 +363,7 @@ func (s *Server) editMovieForm(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("get movie for edit", "error", err)
-		http.Error(w, "erro ao carregar filme", http.StatusBadGateway)
+		http.Error(w, s.bundle.T(locale, "err.load_movie"), http.StatusBadGateway)
 		return
 	}
 	s.render(w, "edit", pageData{
@@ -389,7 +390,7 @@ func (s *Server) updateMovie(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "formulário inválido", http.StatusBadRequest)
+		http.Error(w, s.bundle.T(s.locale(r), "err.form"), http.StatusBadRequest)
 		return
 	}
 	if err := s.cat.Update(r.Context(), id, s.inputFromForm(r)); err != nil {
@@ -397,7 +398,7 @@ func (s *Server) updateMovie(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, s.errText(s.locale(r), err), http.StatusBadRequest)
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/movies/%d", id), http.StatusSeeOther)
@@ -411,7 +412,7 @@ func (s *Server) deleteMovie(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.cat.Delete(r.Context(), id); err != nil && !errors.Is(err, catalog.ErrNotFound) {
 		slog.Error("delete movie", "error", err)
-		http.Error(w, "erro ao excluir", http.StatusBadGateway)
+		http.Error(w, s.bundle.T(s.locale(r), "err.delete"), http.StatusBadGateway)
 		return
 	}
 	http.Redirect(w, r, "/movies", http.StatusSeeOther)
@@ -424,7 +425,7 @@ func (s *Server) updateState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "formulário inválido", http.StatusBadRequest)
+		http.Error(w, s.bundle.T(s.locale(r), "err.form"), http.StatusBadRequest)
 		return
 	}
 	rating, _ := strconv.Atoi(r.FormValue("rating"))
@@ -435,7 +436,7 @@ func (s *Server) updateState(w http.ResponseWriter, r *http.Request) {
 		Spoiler: r.FormValue("spoiler") == "on",
 	}
 	if err := s.cat.SetUserState(r.Context(), s.userIDFor(r), id, state); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, s.errText(s.locale(r), err), http.StatusBadRequest)
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/movies/%d", id), http.StatusSeeOther)
@@ -446,7 +447,7 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
 	st, err := s.cat.Stats(r.Context(), s.userIDFor(r))
 	if err != nil {
 		slog.Error("stats", "error", err)
-		http.Error(w, "erro ao carregar estatísticas", http.StatusBadGateway)
+		http.Error(w, s.bundle.T(locale, "err.load_stats"), http.StatusBadGateway)
 		return
 	}
 	for i := range st.TopRated {
@@ -465,7 +466,7 @@ func (s *Server) queue(w http.ResponseWriter, r *http.Request) {
 	current, backup, err := s.cat.ListQueue(r.Context(), s.userIDFor(r))
 	if err != nil {
 		slog.Error("list queue", "error", err)
-		http.Error(w, "erro ao carregar a fila", http.StatusBadGateway)
+		http.Error(w, s.bundle.T(locale, "err.load_queue"), http.StatusBadGateway)
 		return
 	}
 	for i := range current {
@@ -490,16 +491,16 @@ func (s *Server) addToQueue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "formulário inválido", http.StatusBadRequest)
+		http.Error(w, s.bundle.T(s.locale(r), "err.form"), http.StatusBadRequest)
 		return
 	}
 	kind := r.FormValue("kind")
 	if !catalog.ValidQueueKind(kind) {
-		http.Error(w, "tipo de fila inválido", http.StatusBadRequest)
+		http.Error(w, s.bundle.T(s.locale(r), "err.queue_kind"), http.StatusBadRequest)
 		return
 	}
 	if err := s.cat.AddToQueue(r.Context(), s.userIDFor(r), id, kind); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, s.errText(s.locale(r), err), http.StatusBadRequest)
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/movies/%d", id), http.StatusSeeOther)
@@ -525,7 +526,7 @@ func (s *Server) moveQueue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "formulário inválido", http.StatusBadRequest)
+		http.Error(w, s.bundle.T(s.locale(r), "err.form"), http.StatusBadRequest)
 		return
 	}
 	dir := 1
@@ -533,7 +534,7 @@ func (s *Server) moveQueue(w http.ResponseWriter, r *http.Request) {
 		dir = -1
 	}
 	if err := s.cat.MoveQueueItem(r.Context(), s.userIDFor(r), id, dir); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, s.errText(s.locale(r), err), http.StatusBadRequest)
 		return
 	}
 	http.Redirect(w, r, "/queue", http.StatusSeeOther)
@@ -553,7 +554,7 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("get movie", "error", err)
-		http.Error(w, "erro ao carregar filme", http.StatusBadGateway)
+		http.Error(w, s.bundle.T(locale, "err.load_movie"), http.StatusBadGateway)
 		return
 	}
 	movie.Poster = posterURL(movie.Poster)
@@ -636,11 +637,11 @@ func (s *Server) render(w http.ResponseWriter, name string, data pageData) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := s.tpl.ExecuteTemplate(w, name, data); err != nil {
 		slog.Error("render template", "template", name, "error", err)
-		http.Error(w, "erro de template", http.StatusInternalServerError)
+		http.Error(w, s.bundle.T(s.defaultLocale, "err.template"), http.StatusInternalServerError)
 	}
 }
 
-// locale resolve ?lang= → cookie → Accept-Language → padrão.
+// locale resolve ?lang= → cookie → Accept-Language (por q-value) → padrão.
 func (s *Server) locale(r *http.Request) string {
 	valid := func(v string) bool { return v == "pt-BR" || v == "en" }
 
@@ -650,8 +651,69 @@ func (s *Server) locale(r *http.Request) string {
 	if c, err := r.Cookie("lang"); err == nil && valid(c.Value) {
 		return c.Value
 	}
-	if strings.Contains(strings.ToLower(r.Header.Get("Accept-Language")), "en") {
-		return "en"
+	if lang := negotiateLanguage(r.Header.Get("Accept-Language")); lang != "" {
+		return lang
 	}
 	return s.defaultLocale
+}
+
+// negotiateLanguage escolhe pt-BR/en respeitando a ordem e o q-value do header.
+func negotiateLanguage(header string) string {
+	type entry struct {
+		tag string
+		q   float64
+	}
+	var entries []entry
+	for _, part := range strings.Split(header, ",") {
+		fields := strings.Split(part, ";")
+		tag := strings.ToLower(strings.TrimSpace(fields[0]))
+		if tag == "" {
+			continue
+		}
+		q := 1.0
+		for _, f := range fields[1:] {
+			f = strings.TrimSpace(f)
+			if strings.HasPrefix(f, "q=") {
+				if v, err := strconv.ParseFloat(strings.TrimPrefix(f, "q="), 64); err == nil {
+					q = v
+				}
+			}
+		}
+		entries = append(entries, entry{tag: tag, q: q})
+	}
+	sort.SliceStable(entries, func(i, j int) bool { return entries[i].q > entries[j].q })
+	for _, e := range entries {
+		if e.q <= 0 {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(e.tag, "pt"):
+			return "pt-BR"
+		case strings.HasPrefix(e.tag, "en"):
+			return "en"
+		}
+	}
+	return ""
+}
+
+// errText traduz erros de validação conhecidos; mantém o resto como veio.
+func (s *Server) errText(locale string, err error) string {
+	var key string
+	switch {
+	case errors.Is(err, catalog.ErrTitleRequired):
+		key = "val.title"
+	case errors.Is(err, catalog.ErrInvalidYear):
+		key = "val.year"
+	case errors.Is(err, catalog.ErrInvalidRuntime):
+		key = "val.runtime"
+	case errors.Is(err, catalog.ErrInvalidKind):
+		key = "val.kind"
+	case errors.Is(err, catalog.ErrInvalidStatus):
+		key = "val.status"
+	case errors.Is(err, catalog.ErrInvalidRating):
+		key = "val.rating"
+	default:
+		return err.Error()
+	}
+	return s.bundle.T(locale, key)
 }

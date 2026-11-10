@@ -30,8 +30,8 @@
       <textarea name="overview" rows="3" placeholder="{{call .T "form.overview"}}">{{.Form.Overview}}</textarea>
       <input name="poster" value="{{.Form.Poster}}" placeholder="{{call .T "form.poster"}}">
       <select name="kind">
-        <option value="filmes">filmes</option>
-        <option value="animacoes">animacoes</option>
+        <option value="filmes">{{call .T "kind.filmes"}}</option>
+        <option value="animacoes">{{call .T "kind.animacoes"}}</option>
       </select>
       <button type="submit">{{call .T "form.save"}}</button>
     </form>

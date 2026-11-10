@@ -178,5 +178,71 @@
   },
   "stats.none": {
     "other": "no data"
+  },
+  "err.list_movies": {
+    "other": "Failed to list movies"
+  },
+  "err.load_movie": {
+    "other": "Failed to load movie"
+  },
+  "err.load_queue": {
+    "other": "Failed to load the queue"
+  },
+  "err.load_stats": {
+    "other": "Failed to load statistics"
+  },
+  "err.session": {
+    "other": "Failed to create session"
+  },
+  "err.delete": {
+    "other": "Failed to delete"
+  },
+  "err.template": {
+    "other": "Template error"
+  },
+  "err.form": {
+    "other": "Invalid form"
+  },
+  "err.unauthorized": {
+    "other": "Not authenticated"
+  },
+  "err.origin": {
+    "other": "Invalid origin"
+  },
+  "err.queue_kind": {
+    "other": "Invalid queue kind"
+  },
+  "err.invalid_credentials": {
+    "other": "Invalid credentials"
+  },
+  "err.too_many": {
+    "other": "Too many attempts; try again later"
+  },
+  "err.not_found": {
+    "other": "Not found"
+  },
+  "kind.filmes": {
+    "other": "Movies"
+  },
+  "kind.animacoes": {
+    "other": "Animations"
+  },
+  "val.title": {
+    "other": "Title is required"
+  },
+  "val.year": {
+    "other": "Invalid year"
+  },
+  "val.runtime": {
+    "other": "Invalid runtime"
+  },
+  "val.kind": {
+    "other": "Invalid kind"
+  },
+  "val.status": {
+    "other": "Invalid status"
+  },
+  "val.rating": {
+    "other": "Rating must be between 1 and 10"
   }
 }

@@ -178,5 +178,71 @@
   },
   "stats.none": {
     "other": "sem dados"
+  },
+  "err.list_movies": {
+    "other": "Erro ao listar filmes"
+  },
+  "err.load_movie": {
+    "other": "Erro ao carregar filme"
+  },
+  "err.load_queue": {
+    "other": "Erro ao carregar a fila"
+  },
+  "err.load_stats": {
+    "other": "Erro ao carregar estatísticas"
+  },
+  "err.session": {
+    "other": "Erro ao criar sessão"
+  },
+  "err.delete": {
+    "other": "Erro ao excluir"
+  },
+  "err.template": {
+    "other": "Erro de template"
+  },
+  "err.form": {
+    "other": "Formulário inválido"
+  },
+  "err.unauthorized": {
+    "other": "Não autenticado"
+  },
+  "err.origin": {
+    "other": "Origem inválida"
+  },
+  "err.queue_kind": {
+    "other": "Tipo de fila inválido"
+  },
+  "err.invalid_credentials": {
+    "other": "Credenciais inválidas"
+  },
+  "err.too_many": {
+    "other": "Muitas tentativas; tente novamente mais tarde"
+  },
+  "err.not_found": {
+    "other": "Não encontrado"
+  },
+  "kind.filmes": {
+    "other": "Filmes"
+  },
+  "kind.animacoes": {
+    "other": "Animações"
+  },
+  "val.title": {
+    "other": "Título é obrigatório"
+  },
+  "val.year": {
+    "other": "Ano inválido"
+  },
+  "val.runtime": {
+    "other": "Duração inválida"
+  },
+  "val.kind": {
+    "other": "Tipo inválido"
+  },
+  "val.status": {
+    "other": "Status inválido"
+  },
+  "val.rating": {
+    "other": "Nota deve ficar entre 1 e 10"
   }
 }

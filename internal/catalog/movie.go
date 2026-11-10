@@ -7,7 +7,15 @@ import (
 	"strings"
 )
 
-var ErrNotFound = errors.New("movie not found")
+var (
+	ErrNotFound       = errors.New("movie not found")
+	ErrTitleRequired  = errors.New("título é obrigatório")
+	ErrInvalidYear    = errors.New("ano inválido")
+	ErrInvalidRuntime = errors.New("duração inválida")
+	ErrInvalidKind    = errors.New("tipo inválido")
+	ErrInvalidStatus  = errors.New("status inválido")
+	ErrInvalidRating  = errors.New("nota deve ficar entre 1 e 10")
+)
 
 type Movie struct {
 	ID       int64
@@ -55,18 +63,18 @@ func (in MovieInput) Normalize() MovieInput {
 
 func (in MovieInput) Validate() error {
 	if strings.TrimSpace(in.Title) == "" {
-		return errors.New("título é obrigatório")
+		return ErrTitleRequired
 	}
 	if in.Year < 0 || in.Year > 2200 {
-		return errors.New("ano inválido")
+		return ErrInvalidYear
 	}
 	if in.Runtime < 0 {
-		return errors.New("duração inválida")
+		return ErrInvalidRuntime
 	}
 	switch in.Normalize().Kind {
 	case "filmes", "animacoes":
 	default:
-		return errors.New("tipo inválido")
+		return ErrInvalidKind
 	}
 	return nil
 }
@@ -91,10 +99,10 @@ type UserState struct {
 
 func (st UserState) Validate() error {
 	if st.Status != "" && !validStatus(st.Status) {
-		return fmt.Errorf("status inválido: %s", st.Status)
+		return ErrInvalidStatus
 	}
 	if st.Rating < 0 || st.Rating > 10 {
-		return errors.New("nota deve ficar entre 1 e 10")
+		return ErrInvalidRating
 	}
 	return nil
 }
