@@ -1,15 +1,98 @@
 {
-  "app.title": {"other": "Backlog de Filmes"},
-  "nav.movies": {"other": "Filmes"},
-  "movies.empty": {"other": "Nenhum filme encontrado."},
-  "filter.search": {"other": "Buscar por título"},
-  "filter.genre": {"other": "Gênero"},
-  "filter.year_from": {"other": "Ano de"},
-  "filter.year_to": {"other": "Ano até"},
-  "filter.min_rating": {"other": "Nota mínima"},
-  "filter.apply": {"other": "Filtrar"},
-  "movie.year": {"other": "Ano"},
-  "movie.runtime": {"other": "Duração"},
-  "movie.rating": {"other": "Nota"},
-  "movie.back": {"other": "Voltar"}
+  "app.title": {
+    "other": "Backlog de Filmes"
+  },
+  "nav.movies": {
+    "other": "Filmes"
+  },
+  "movies.empty": {
+    "other": "Nenhum filme encontrado."
+  },
+  "filter.search": {
+    "other": "Buscar por título"
+  },
+  "filter.genre": {
+    "other": "Gênero"
+  },
+  "filter.year_from": {
+    "other": "Ano de"
+  },
+  "filter.year_to": {
+    "other": "Ano até"
+  },
+  "filter.min_rating": {
+    "other": "Nota mínima"
+  },
+  "filter.apply": {
+    "other": "Filtrar"
+  },
+  "movie.year": {
+    "other": "Ano"
+  },
+  "movie.runtime": {
+    "other": "Duração"
+  },
+  "movie.rating": {
+    "other": "Nota"
+  },
+  "movie.back": {
+    "other": "Voltar"
+  },
+  "nav.new": {
+    "other": "Novo filme"
+  },
+  "form.title": {
+    "other": "Título"
+  },
+  "form.year": {
+    "other": "Ano"
+  },
+  "form.runtime": {
+    "other": "Duração (min)"
+  },
+  "form.overview": {
+    "other": "Sinopse"
+  },
+  "form.poster": {
+    "other": "Pôster (caminho ou URL)"
+  },
+  "form.kind": {
+    "other": "Tipo"
+  },
+  "form.save": {
+    "other": "Salvar"
+  },
+  "form.search_tmdb": {
+    "other": "Buscar no TMDB"
+  },
+  "form.search": {
+    "other": "Buscar"
+  },
+  "form.use": {
+    "other": "Usar"
+  },
+  "form.edit": {
+    "other": "Editar"
+  },
+  "form.delete": {
+    "other": "Excluir"
+  },
+  "form.confirm_delete": {
+    "other": "Excluir este filme?"
+  },
+  "state.status": {
+    "other": "Status"
+  },
+  "state.rating": {
+    "other": "Nota"
+  },
+  "state.review": {
+    "other": "Resenha"
+  },
+  "state.spoiler": {
+    "other": "Spoiler"
+  },
+  "state.save": {
+    "other": "Salvar estado"
+  }
 }

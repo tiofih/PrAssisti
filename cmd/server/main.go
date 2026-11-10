@@ -14,6 +14,7 @@ import (
 	"github.com/tiofih/PrAssisti/internal/config"
 	"github.com/tiofih/PrAssisti/internal/db"
 	"github.com/tiofih/PrAssisti/internal/i18n"
+	"github.com/tiofih/PrAssisti/internal/tmdb"
 	"github.com/tiofih/PrAssisti/internal/web"
 )
 
@@ -46,7 +47,17 @@ func run() error {
 	}
 
 	store := catalog.NewStore(pool)
-	srv, err := web.New(store, bundle, cfg.DefaultLocale)
+	userID, err := store.EnsureUser(ctx, cfg.DefaultUser)
+	if err != nil {
+		return err
+	}
+
+	var searcher web.Searcher
+	if cfg.TMDBAPIKey != "" {
+		searcher = tmdb.New(cfg.TMDBAPIKey)
+	}
+
+	srv, err := web.New(store, searcher, bundle, cfg.DefaultLocale, userID)
 	if err != nil {
 		return err
 	}

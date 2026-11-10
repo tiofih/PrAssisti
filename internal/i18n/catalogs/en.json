@@ -1,15 +1,98 @@
 {
-  "app.title": {"other": "Movie Backlog"},
-  "nav.movies": {"other": "Movies"},
-  "movies.empty": {"other": "No movies found."},
-  "filter.search": {"other": "Search by title"},
-  "filter.genre": {"other": "Genre"},
-  "filter.year_from": {"other": "Year from"},
-  "filter.year_to": {"other": "Year to"},
-  "filter.min_rating": {"other": "Minimum rating"},
-  "filter.apply": {"other": "Filter"},
-  "movie.year": {"other": "Year"},
-  "movie.runtime": {"other": "Runtime"},
-  "movie.rating": {"other": "Rating"},
-  "movie.back": {"other": "Back"}
+  "app.title": {
+    "other": "Movie Backlog"
+  },
+  "nav.movies": {
+    "other": "Movies"
+  },
+  "movies.empty": {
+    "other": "No movies found."
+  },
+  "filter.search": {
+    "other": "Search by title"
+  },
+  "filter.genre": {
+    "other": "Genre"
+  },
+  "filter.year_from": {
+    "other": "Year from"
+  },
+  "filter.year_to": {
+    "other": "Year to"
+  },
+  "filter.min_rating": {
+    "other": "Minimum rating"
+  },
+  "filter.apply": {
+    "other": "Filter"
+  },
+  "movie.year": {
+    "other": "Year"
+  },
+  "movie.runtime": {
+    "other": "Runtime"
+  },
+  "movie.rating": {
+    "other": "Rating"
+  },
+  "movie.back": {
+    "other": "Back"
+  },
+  "nav.new": {
+    "other": "New movie"
+  },
+  "form.title": {
+    "other": "Title"
+  },
+  "form.year": {
+    "other": "Year"
+  },
+  "form.runtime": {
+    "other": "Runtime (min)"
+  },
+  "form.overview": {
+    "other": "Overview"
+  },
+  "form.poster": {
+    "other": "Poster (path or URL)"
+  },
+  "form.kind": {
+    "other": "Type"
+  },
+  "form.save": {
+    "other": "Save"
+  },
+  "form.search_tmdb": {
+    "other": "Search TMDB"
+  },
+  "form.search": {
+    "other": "Search"
+  },
+  "form.use": {
+    "other": "Use"
+  },
+  "form.edit": {
+    "other": "Edit"
+  },
+  "form.delete": {
+    "other": "Delete"
+  },
+  "form.confirm_delete": {
+    "other": "Delete this movie?"
+  },
+  "state.status": {
+    "other": "Status"
+  },
+  "state.rating": {
+    "other": "Rating"
+  },
+  "state.review": {
+    "other": "Review"
+  },
+  "state.spoiler": {
+    "other": "Spoiler"
+  },
+  "state.save": {
+    "other": "Save state"
+  }
 }

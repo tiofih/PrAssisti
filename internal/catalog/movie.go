@@ -16,8 +16,87 @@ type Movie struct {
 	Runtime  int
 	Rating   int
 	Status   string
+	Review   string
 	Poster   string
 	Overview string
+}
+
+type MovieInput struct {
+	Title         string
+	OriginalTitle string
+	Year          int
+	Runtime       int
+	Overview      string
+	Poster        string
+	Kind          string
+	TMDBID        int64
+	IMDbID        string
+	Language      string
+	Countries     []string
+}
+
+func (in MovieInput) Normalize() MovieInput {
+	in.Title = strings.TrimSpace(in.Title)
+	in.OriginalTitle = strings.TrimSpace(in.OriginalTitle)
+	in.Overview = strings.TrimSpace(in.Overview)
+	in.Poster = strings.TrimSpace(in.Poster)
+	in.Kind = strings.TrimSpace(in.Kind)
+	if in.Kind == "" {
+		in.Kind = "filmes"
+	}
+	if in.OriginalTitle == "" {
+		in.OriginalTitle = in.Title
+	}
+	if in.Language == "" {
+		in.Language = "pt"
+	}
+	return in
+}
+
+func (in MovieInput) Validate() error {
+	if strings.TrimSpace(in.Title) == "" {
+		return errors.New("título é obrigatório")
+	}
+	if in.Year < 0 || in.Year > 2200 {
+		return errors.New("ano inválido")
+	}
+	if in.Runtime < 0 {
+		return errors.New("duração inválida")
+	}
+	switch in.Normalize().Kind {
+	case "filmes", "animacoes":
+	default:
+		return errors.New("tipo inválido")
+	}
+	return nil
+}
+
+func Statuses() []string { return []string{"planned", "watching", "watched", "dropped"} }
+
+func validStatus(status string) bool {
+	for _, s := range Statuses() {
+		if s == status {
+			return true
+		}
+	}
+	return false
+}
+
+type UserState struct {
+	Status  string
+	Rating  int
+	Review  string
+	Spoiler bool
+}
+
+func (st UserState) Validate() error {
+	if st.Status != "" && !validStatus(st.Status) {
+		return fmt.Errorf("status inválido: %s", st.Status)
+	}
+	if st.Rating < 0 || st.Rating > 10 {
+		return errors.New("nota deve ficar entre 1 e 10")
+	}
+	return nil
 }
 
 type Filter struct {
@@ -63,6 +142,17 @@ func (f Filter) Normalize() Filter {
 	}
 	return f
 }
+
+const movieColumns = `
+       m.id,
+       COALESCE(mt.title, m.original_title) AS title,
+       COALESCE(m.release_year, 0) AS release_year,
+       COALESCE(m.runtime, 0) AS runtime,
+       COALESCE(m.poster_path, '') AS poster_path,
+       COALESCE(m.overview_pt, m.overview_en, '') AS overview,
+       COALESCE(um.status, '') AS status,
+       COALESCE(um.rating, 0) AS rating,
+       COALESCE(um.review, '') AS review`
 
 // ListQuery devolve o SELECT com filtros aplicados. Locale e userID são os
 // dois primeiros argumentos; filtros e paginação vêm depois.
@@ -110,19 +200,12 @@ func (f Filter) ListQuery(locale string, userID int64) (string, []any) {
 	}
 
 	query := fmt.Sprintf(`
-SELECT m.id,
-       COALESCE(mt.title, m.original_title) AS title,
-       COALESCE(m.release_year, 0) AS release_year,
-       COALESCE(m.runtime, 0) AS runtime,
-       COALESCE(m.poster_path, '') AS poster_path,
-       COALESCE(m.overview_pt, m.overview_en, '') AS overview,
-       COALESCE(um.status, '') AS status,
-       COALESCE(um.rating, 0) AS rating
+SELECT%s
 FROM movies m
 LEFT JOIN movie_titles mt ON mt.movie_id = m.id AND mt.locale = $1
 LEFT JOIN user_movies um ON um.movie_id = m.id AND um.user_id = NULLIF($2, 0)%s
 ORDER BY %s
-LIMIT $%d OFFSET $%d`, where, sortSQL[f.Sort], len(args)+1, len(args)+2)
+LIMIT $%d OFFSET $%d`, movieColumns, where, sortSQL[f.Sort], len(args)+1, len(args)+2)
 
 	args = append(args, f.Limit, f.Offset)
 	return query, args

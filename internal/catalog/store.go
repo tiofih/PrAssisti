@@ -26,17 +26,18 @@ func scanMovie(row scannable) (Movie, error) {
 		m                        Movie
 		year, runtime, rating    int
 		poster, overview, status string
+		review                   string
 	)
-	err := row.Scan(&m.ID, &m.Title, &year, &runtime, &poster, &overview, &status, &rating)
-	if err != nil {
+	if err := row.Scan(&m.ID, &m.Title, &year, &runtime, &poster, &overview, &status, &rating, &review); err != nil {
 		return Movie{}, err
 	}
 	m.Year = year
 	m.Runtime = runtime
 	m.Rating = rating
+	m.Status = status
+	m.Review = review
 	m.Poster = poster
 	m.Overview = overview
-	m.Status = status
 	return m, nil
 }
 
@@ -63,14 +64,7 @@ func (s *Store) List(ctx context.Context, locale string, userID int64, f Filter)
 }
 
 const getQuery = `
-SELECT m.id,
-       COALESCE(mt.title, m.original_title) AS title,
-       COALESCE(m.release_year, 0) AS release_year,
-       COALESCE(m.runtime, 0) AS runtime,
-       COALESCE(m.poster_path, '') AS poster_path,
-       COALESCE(m.overview_pt, m.overview_en, '') AS overview,
-       COALESCE(um.status, '') AS status,
-       COALESCE(um.rating, 0) AS rating
+SELECT` + movieColumns + `
 FROM movies m
 LEFT JOIN movie_titles mt ON mt.movie_id = m.id AND mt.locale = $1
 LEFT JOIN user_movies um ON um.movie_id = m.id AND um.user_id = NULLIF($2, 0)
@@ -85,4 +79,161 @@ func (s *Store) Get(ctx context.Context, locale string, userID, id int64) (Movie
 		return Movie{}, fmt.Errorf("get movie: %w", err)
 	}
 	return m, nil
+}
+
+func (s *Store) EnsureUser(ctx context.Context, username string) (int64, error) {
+	var id int64
+	err := s.pool.QueryRow(ctx, `
+INSERT INTO users (username) VALUES ($1)
+ON CONFLICT (username) DO UPDATE SET username = EXCLUDED.username
+RETURNING id`, username).Scan(&id)
+	if err != nil {
+		return 0, fmt.Errorf("ensure user: %w", err)
+	}
+	return id, nil
+}
+
+func (s *Store) Create(ctx context.Context, userID int64, in MovieInput) (int64, error) {
+	in = in.Normalize()
+	if err := in.Validate(); err != nil {
+		return 0, err
+	}
+
+	countries := in.Countries
+	if countries == nil {
+		countries = []string{}
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var id int64
+	err = tx.QueryRow(ctx, `
+INSERT INTO movies (original_title, original_language, production_countries, release_year, runtime, overview_pt, poster_path, tmdb_id, imdb_id, kind)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING id`,
+		in.OriginalTitle, in.Language, countries, nullIfZero(in.Year), nullIfZero(in.Runtime),
+		nullIfEmpty(in.Overview), nullIfEmpty(in.Poster), nullIfZero64(in.TMDBID), nullIfEmpty(in.IMDbID), in.Kind,
+	).Scan(&id)
+	if err != nil {
+		return 0, fmt.Errorf("insert movie: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `
+INSERT INTO movie_titles (movie_id, locale, title) VALUES ($1, 'pt-BR', $2)
+ON CONFLICT (movie_id, locale) DO UPDATE SET title = EXCLUDED.title`, id, in.Title); err != nil {
+		return 0, fmt.Errorf("insert title: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+INSERT INTO user_movies (user_id, movie_id, status) VALUES ($1, $2, 'planned')
+ON CONFLICT (user_id, movie_id) DO NOTHING`, userID, id); err != nil {
+		return 0, fmt.Errorf("insert user movie: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("commit: %w", err)
+	}
+	return id, nil
+}
+
+func (s *Store) Update(ctx context.Context, id int64, in MovieInput) error {
+	in = in.Normalize()
+	if err := in.Validate(); err != nil {
+		return err
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	tag, err := tx.Exec(ctx, `
+UPDATE movies SET
+    original_title = $2,
+    release_year   = $3,
+    runtime        = $4,
+    overview_pt    = $5,
+    poster_path    = $6,
+    kind           = $7,
+    updated_at     = now()
+WHERE id = $1`,
+		id, in.OriginalTitle, nullIfZero(in.Year), nullIfZero(in.Runtime),
+		nullIfEmpty(in.Overview), nullIfEmpty(in.Poster), in.Kind)
+	if err != nil {
+		return fmt.Errorf("update movie: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+
+	if _, err := tx.Exec(ctx, `
+INSERT INTO movie_titles (movie_id, locale, title) VALUES ($1, 'pt-BR', $2)
+ON CONFLICT (movie_id, locale) DO UPDATE SET title = EXCLUDED.title`, id, in.Title); err != nil {
+		return fmt.Errorf("update title: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) Delete(ctx context.Context, id int64) error {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM movies WHERE id = $1`, id)
+	if err != nil {
+		return fmt.Errorf("delete movie: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) SetUserState(ctx context.Context, userID, movieID int64, st UserState) error {
+	if err := st.Validate(); err != nil {
+		return err
+	}
+	status := st.Status
+	if status == "" {
+		status = "planned"
+	}
+	_, err := s.pool.Exec(ctx, `
+INSERT INTO user_movies (user_id, movie_id, status, rating, review, review_spoiler, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, now())
+ON CONFLICT (user_id, movie_id) DO UPDATE SET
+    status = EXCLUDED.status,
+    rating = EXCLUDED.rating,
+    review = EXCLUDED.review,
+    review_spoiler = EXCLUDED.review_spoiler,
+    updated_at = now()`,
+		userID, movieID, status, nullIfZero(st.Rating), nullIfEmpty(st.Review), st.Spoiler)
+	if err != nil {
+		return fmt.Errorf("set user state: %w", err)
+	}
+	return nil
+}
+
+func nullIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+func nullIfZero(n int) any {
+	if n == 0 {
+		return nil
+	}
+	return n
+}
+
+func nullIfZero64(n int64) any {
+	if n == 0 {
+		return nil
+	}
+	return n
 }

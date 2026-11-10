@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -12,19 +13,42 @@ import (
 )
 
 type fakeCatalog struct {
-	movies []catalog.Movie
-	err    error
+	movies  []catalog.Movie
+	err     error
+	created catalog.MovieInput
+	deleted int64
+	state   catalog.UserState
 }
 
-func (f fakeCatalog) List(context.Context, string, int64, catalog.Filter) ([]catalog.Movie, error) {
+func (f *fakeCatalog) List(context.Context, string, int64, catalog.Filter) ([]catalog.Movie, error) {
 	return f.movies, f.err
 }
 
-func (f fakeCatalog) Get(context.Context, string, int64, int64) (catalog.Movie, error) {
+func (f *fakeCatalog) Get(context.Context, string, int64, int64) (catalog.Movie, error) {
 	if f.err != nil {
 		return catalog.Movie{}, f.err
 	}
+	if len(f.movies) == 0 {
+		return catalog.Movie{}, catalog.ErrNotFound
+	}
 	return f.movies[0], nil
+}
+
+func (f *fakeCatalog) Create(_ context.Context, _ int64, in catalog.MovieInput) (int64, error) {
+	f.created = in
+	return 42, f.err
+}
+
+func (f *fakeCatalog) Update(context.Context, int64, catalog.MovieInput) error { return f.err }
+
+func (f *fakeCatalog) Delete(_ context.Context, id int64) error {
+	f.deleted = id
+	return f.err
+}
+
+func (f *fakeCatalog) SetUserState(_ context.Context, _, _ int64, st catalog.UserState) error {
+	f.state = st
+	return f.err
 }
 
 func newServer(t *testing.T, cat Catalog) *Server {
@@ -33,7 +57,7 @@ func newServer(t *testing.T, cat Catalog) *Server {
 	if err != nil {
 		t.Fatalf("i18n.New() error = %v", err)
 	}
-	srv, err := New(cat, bundle, "pt-BR")
+	srv, err := New(cat, nil, bundle, "pt-BR", 1)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -41,7 +65,7 @@ func newServer(t *testing.T, cat Catalog) *Server {
 }
 
 func TestMoviesRendersCatalog(t *testing.T) {
-	srv := newServer(t, fakeCatalog{movies: []catalog.Movie{
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{
 		{ID: 1, Title: "Cidade de Deus", Year: 2002, Runtime: 130},
 	}})
 	rec := httptest.NewRecorder()
@@ -57,7 +81,7 @@ func TestMoviesRendersCatalog(t *testing.T) {
 }
 
 func TestMovieLocaleEnglish(t *testing.T) {
-	srv := newServer(t, fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau", Year: 2019}}})
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau", Year: 2019}}})
 	rec := httptest.NewRecorder()
 	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1?lang=en", nil))
 
@@ -70,10 +94,66 @@ func TestMovieLocaleEnglish(t *testing.T) {
 }
 
 func TestMovieNotFound(t *testing.T) {
-	srv := newServer(t, fakeCatalog{err: catalog.ErrNotFound})
+	srv := newServer(t, &fakeCatalog{err: catalog.ErrNotFound})
 	rec := httptest.NewRecorder()
 	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/99", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+}
+
+func TestNewMovieForm(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/new", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Novo filme") {
+		t.Fatalf("status=%d body:\n%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestCreateMovie(t *testing.T) {
+	fake := &fakeCatalog{}
+	srv := newServer(t, fake)
+	form := url.Values{"title": {"Bacurau"}, "year": {"2019"}, "runtime": {"132"}}
+	req := httptest.NewRequest(http.MethodPost, "/movies", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, body:\n%s", rec.Code, rec.Body.String())
+	}
+	if loc := rec.Header().Get("Location"); loc != "/movies/42" {
+		t.Fatalf("location = %q", loc)
+	}
+	if fake.created.Title != "Bacurau" || fake.created.Year != 2019 || fake.created.Runtime != 132 {
+		t.Fatalf("input = %+v", fake.created)
+	}
+}
+
+func TestDeleteMovie(t *testing.T) {
+	fake := &fakeCatalog{}
+	srv := newServer(t, fake)
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/movies/7/delete", nil))
+	if rec.Code != http.StatusSeeOther || fake.deleted != 7 {
+		t.Fatalf("status=%d deleted=%d", rec.Code, fake.deleted)
+	}
+}
+
+func TestUpdateState(t *testing.T) {
+	fake := &fakeCatalog{}
+	srv := newServer(t, fake)
+	form := url.Values{"status": {"watched"}, "rating": {"9"}, "review": {"ótimo"}, "spoiler": {"on"}}
+	req := httptest.NewRequest(http.MethodPost, "/movies/3/state", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if fake.state.Status != "watched" || fake.state.Rating != 9 || !fake.state.Spoiler {
+		t.Fatalf("state = %+v", fake.state)
 	}
 }

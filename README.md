@@ -41,6 +41,19 @@ internal/tmdb       cliente TMDB (language=pt-BR)
 internal/web        rotas, handlers e templates
 ```
 
+## Rotas
+
+| Método | Rota | Ação |
+|---|---|---|
+| GET | `/movies` | lista com filtros (q, genre, year_from, year_to, min_rating, sort) |
+| GET | `/movies/new` | formulário + busca TMDB (`?q=`) |
+| POST | `/movies` | cria (manual ou `tmdb_id`) |
+| GET | `/movies/{id}` | detalhe + estado do usuário |
+| GET | `/movies/{id}/edit` | formulário de edição |
+| POST | `/movies/{id}` | atualiza |
+| POST | `/movies/{id}/delete` | exclui |
+| POST | `/movies/{id}/state` | status/nota/resenha |
+
 ## Sync com o vault
 
 ```bash

@@ -7,6 +7,7 @@ type Config struct {
 	Port          string
 	TMDBAPIKey    string
 	DefaultLocale string
+	DefaultUser   string
 }
 
 func Load() Config {
@@ -15,6 +16,7 @@ func Load() Config {
 		Port:          getenv("PORT", "8080"),
 		TMDBAPIKey:    os.Getenv("TMDB_API_KEY"),
 		DefaultLocale: getenv("DEFAULT_LOCALE", "pt-BR"),
+		DefaultUser:   getenv("DEFAULT_USER", "tiofih"),
 	}
 }
 

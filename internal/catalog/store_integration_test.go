@@ -68,3 +68,56 @@ func TestStoreAgainstPostgres(t *testing.T) {
 		t.Fatalf("Get(999) error = %v, want ErrNotFound", err)
 	}
 }
+
+func TestStoreCRUD(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+
+	store := NewStore(pool)
+	userID, err := store.EnsureUser(ctx, "crud")
+	if err != nil {
+		t.Fatalf("EnsureUser: %v", err)
+	}
+
+	id, err := store.Create(ctx, userID, MovieInput{Title: "Bacurau", Year: 2019})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if err := store.Update(ctx, id, MovieInput{Title: "Bacurau", Year: 2019, Runtime: 132, Overview: "Sertão distópico."}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if err := store.SetUserState(ctx, userID, id, UserState{Status: "watched", Rating: 9, Review: "ótimo"}); err != nil {
+		t.Fatalf("SetUserState: %v", err)
+	}
+
+	m, err := store.Get(ctx, "pt-BR", userID, id)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if m.Title != "Bacurau" || m.Runtime != 132 || m.Status != "watched" || m.Rating != 9 || m.Review != "ótimo" {
+		t.Fatalf("movie = %+v", m)
+	}
+
+	if err := store.Delete(ctx, id); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if _, err := store.Get(ctx, "pt-BR", userID, id); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Get after delete = %v, want ErrNotFound", err)
+	}
+}

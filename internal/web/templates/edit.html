@@ -1,0 +1,43 @@
+{{define "edit"}}
+<!doctype html>
+<html lang="{{.Locale}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{call .T "form.edit"}} — {{.Movie.Title}}</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #111; color: #eee; }
+    header { padding: 1rem 1.5rem; border-bottom: 1px solid #2a2a2a; }
+    header a { color: #eee; font-weight: 700; text-decoration: none; }
+    main { padding: 1.5rem; max-width: 720px; }
+    form { display: flex; flex-direction: column; gap: .6rem; margin-bottom: 1rem; }
+    input, select, textarea, button { padding: .5rem .65rem; border-radius: .4rem; border: 1px solid #333; background: #1a1a1a; color: #eee; }
+    button { cursor: pointer; background: #2563eb; border-color: #2563eb; }
+    button.danger { background: #b91c1c; border-color: #b91c1c; }
+  </style>
+</head>
+<body>
+  <header><a href="/movies">{{call .T "app.title"}}</a></header>
+  <main>
+    <h1>{{call .T "form.edit"}}: {{.Movie.Title}}</h1>
+    <form method="post" action="/movies/{{.Movie.ID}}">
+      <input name="title" value="{{.Form.Title}}" placeholder="{{call .T "form.title"}}" required>
+      <input name="year" type="number" value="{{if .Form.Year}}{{.Form.Year}}{{end}}" placeholder="{{call .T "form.year"}}">
+      <input name="runtime" type="number" value="{{if .Form.Runtime}}{{.Form.Runtime}}{{end}}" placeholder="{{call .T "form.runtime"}}">
+      <textarea name="overview" rows="3" placeholder="{{call .T "form.overview"}}">{{.Form.Overview}}</textarea>
+      <input name="poster" value="{{.Form.Poster}}" placeholder="{{call .T "form.poster"}}">
+      <select name="kind">
+        <option value="filmes">filmes</option>
+        <option value="animacoes">animacoes</option>
+      </select>
+      <button type="submit">{{call .T "form.save"}}</button>
+    </form>
+    <form method="post" action="/movies/{{.Movie.ID}}/delete" onsubmit="return confirm('{{call .T "form.confirm_delete"}}')">
+      <button type="submit" class="danger">{{call .T "form.delete"}}</button>
+    </form>
+    <p><a href="/movies/{{.Movie.ID}}">{{call .T "movie.back"}}</a></p>
+  </main>
+</body>
+</html>
+{{end}}

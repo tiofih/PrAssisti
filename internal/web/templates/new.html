@@ -1,0 +1,65 @@
+{{define "new"}}
+<!doctype html>
+<html lang="{{.Locale}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{call .T "nav.new"}} — {{call .T "app.title"}}</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #111; color: #eee; }
+    header { padding: 1rem 1.5rem; border-bottom: 1px solid #2a2a2a; }
+    header a { color: #eee; font-weight: 700; text-decoration: none; }
+    main { padding: 1.5rem; max-width: 720px; }
+    form { display: flex; flex-direction: column; gap: .6rem; margin-bottom: 1.5rem; }
+    form.inline { flex-direction: row; flex-wrap: wrap; align-items: center; }
+    input, select, textarea, button { padding: .5rem .65rem; border-radius: .4rem; border: 1px solid #333; background: #1a1a1a; color: #eee; }
+    button { cursor: pointer; background: #2563eb; border-color: #2563eb; }
+    .error { color: #f87171; }
+    ul { list-style: none; padding: 0; }
+    li { padding: .4rem 0; border-bottom: 1px solid #222; }
+  </style>
+</head>
+<body>
+  <header><a href="/movies">{{call .T "app.title"}}</a></header>
+  <main>
+    <h1>{{call .T "nav.new"}}</h1>
+    {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+
+    <form class="inline" method="get" action="/movies/new">
+      <input name="q" value="{{.Query}}" placeholder="{{call .T "form.search_tmdb"}}">
+      <button type="submit">{{call .T "form.search"}}</button>
+    </form>
+
+    {{$root := .}}
+    {{if .Results}}
+      <ul>
+        {{range .Results}}
+          <li>
+            <form class="inline" method="post" action="/movies">
+              <input type="hidden" name="tmdb_id" value="{{.ID}}">
+              <span>{{.Title}}{{if .ReleaseDate}} ({{.ReleaseDate}}){{end}}</span>
+              <button type="submit">{{call $root.T "form.use"}}</button>
+            </form>
+          </li>
+        {{end}}
+      </ul>
+    {{end}}
+
+    <form method="post" action="/movies">
+      <input name="title" value="{{.Form.Title}}" placeholder="{{call .T "form.title"}}" required>
+      <input name="year" type="number" value="{{if .Form.Year}}{{.Form.Year}}{{end}}" placeholder="{{call .T "form.year"}}">
+      <input name="runtime" type="number" value="{{if .Form.Runtime}}{{.Form.Runtime}}{{end}}" placeholder="{{call .T "form.runtime"}}">
+      <textarea name="overview" rows="3" placeholder="{{call .T "form.overview"}}">{{.Form.Overview}}</textarea>
+      <input name="poster" value="{{.Form.Poster}}" placeholder="{{call .T "form.poster"}}">
+      <select name="kind">
+        <option value="filmes">filmes</option>
+        <option value="animacoes">animacoes</option>
+      </select>
+      <button type="submit">{{call .T "form.save"}}</button>
+    </form>
+    <p><a href="/movies">{{call .T "movie.back"}}</a></p>
+  </main>
+</body>
+</html>
+{{end}}

@@ -29,7 +29,24 @@
           {{if .Movie.Rating}} · {{call .T "movie.rating"}}: {{.Movie.Rating}}/10{{end}}
         </p>
         <p>{{.Movie.Overview}}</p>
-        <p><a href="/movies">{{call .T "movie.back"}}</a></p>
+        <p><a href="/movies/{{.Movie.ID}}/edit">{{call .T "form.edit"}}</a> · <a href="/movies">{{call .T "movie.back"}}</a></p>
+        <h2>{{call .T "state.status"}}</h2>
+        <form method="post" action="/movies/{{.Movie.ID}}/state">
+          <label>{{call .T "state.status"}}
+            <select name="status">
+              {{$root := .}}
+              {{range .Statuses}}<option value="{{.}}" {{if eq . $root.Movie.Status}}selected{{end}}>{{.}}</option>{{end}}
+            </select>
+          </label>
+          <label>{{call .T "state.rating"}}
+            <input name="rating" type="number" min="1" max="10" value="{{if .Movie.Rating}}{{.Movie.Rating}}{{end}}">
+          </label>
+          <label>{{call .T "state.review"}}
+            <textarea name="review" rows="3">{{.Movie.Review}}</textarea>
+          </label>
+          <label><input type="checkbox" name="spoiler"> {{call .T "state.spoiler"}}</label>
+          <button type="submit">{{call .T "state.save"}}</button>
+        </form>
       </div>
     </div>
   </main>
