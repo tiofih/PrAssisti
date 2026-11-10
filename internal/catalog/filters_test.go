@@ -109,3 +109,20 @@ func TestFilterFromValuesReadsStatus(t *testing.T) {
 		t.Fatalf("status = %q, want watched", f.Status)
 	}
 }
+
+func TestActiveCount(t *testing.T) {
+	if n := (Filter{}).ActiveCount(); n != 0 {
+		t.Fatalf("filtro vazio = %d, want 0", n)
+	}
+	// ordenação e paginação não são filtros
+	if n := (Filter{Sort: "rating", Limit: 24, Offset: 48}).ActiveCount(); n != 0 {
+		t.Fatalf("sort/paginação contaram como filtro: %d", n)
+	}
+	f := Filter{
+		Query: "x", Genre: "Drama", Status: "watched", Director: "Kleber", Actor: "Sônia",
+		YearFrom: 1990, YearTo: 2020, MinRating: 7, Sort: "title",
+	}
+	if n := f.ActiveCount(); n != 8 {
+		t.Fatalf("ActiveCount = %d, want 8", n)
+	}
+}
