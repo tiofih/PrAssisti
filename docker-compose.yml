@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: backlog
       POSTGRES_DB: backlog
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -18,7 +18,7 @@ services:
   app:
     build: .
     ports:
-      - "8080:8080"
+      - "${APP_PORT:-8080}:8080"
     volumes:
       - ${VAULT_PATH:-/opt/data/sync/Filmes}/Projetos/assets/posters:/posters:ro
     environment:

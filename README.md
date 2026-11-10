@@ -27,6 +27,30 @@ O serviço `sync` roda `vaultsync --watch --index` com o vault em `${VAULT_PATH}
 (padrão `/opt/data/sync/Filmes`). Pôsteres são servidos em `/posters/` a partir
 de `POSTER_DIR` (no compose, o diretório do vault montado como read-only).
 
+## Deploy (VPS, IP + porta)
+
+```bash
+cp .env.example .env   # APP_PORT, ADMIN_PASSWORD, TMDB_API_KEY...
+docker compose up -d --build
+```
+
+App em `http://<ip>:${APP_PORT}` (padrão 8090 neste VPS); Postgres publicado
+apenas em `127.0.0.1`. O serviço `sync` roda o watcher do vault.
+
+## Backup
+
+```bash
+make backup                      # pg_dump + tar do vault
+make restore DUMP=.../db-....dump VAULT_TAR=.../vault-....tar.gz
+```
+
+- Destino: `/opt/data/backups/prassisti` (fora do repositório e do Syncthing).
+- Conteúdo: `db-<stamp>.dump` (`pg_dump -Fc`), `vault-<stamp>.tar.gz`
+  (`Filmes.md` + `Filmes/`; pôsteres ficam de fora) e `checksums-<stamp>.txt`.
+- Retenção: 14 dias (`RETENTION_DAYS`).
+- Agendado no cron do host: `15 3 * * *` → log em `/var/log/prassisti-backup.log`.
+- Restauração validada em banco scratch (contagens idênticas) antes de entrar no ar.
+
 ## Auth
 
 - Bootstrap no primeiro start: `ADMIN_USER` + `ADMIN_PASSWORD`. Se `ADMIN_PASSWORD`

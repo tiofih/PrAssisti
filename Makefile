@@ -20,3 +20,9 @@ vet:
 
 tidy:
 	go mod tidy
+
+backup:
+	./scripts/backup.sh
+
+restore:
+	./scripts/restore.sh $(DUMP) $(VAULT_TAR)
