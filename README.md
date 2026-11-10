@@ -1,5 +1,7 @@
 # PrAssisti
 
+![CI/CD](https://github.com/tiofih/PrAssisti/actions/workflows/ci-cd.yml/badge.svg)
+
 Catálogo de filmes self-hosted (nome do repo: `tiofih/PrAssisti`).
 
 App self-hosted de catálogo/fila de filmes, em Go + Postgres, com Markdown como
