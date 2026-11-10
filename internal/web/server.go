@@ -87,10 +87,14 @@ type ctxKey int
 
 const userIDKey ctxKey = 1
 
-// sortOption é uma entrada do select de ordenação.
+// sortOption é uma opção de ordenação. Ícone e URL são montados no servidor
+// para o controle funcionar sem JS (são links, não um select).
 type sortOption struct {
-	Value string
-	Label string
+	Value  string
+	Label  string
+	Icon   template.HTML
+	URL    string
+	Active bool
 }
 
 type pageData struct {
@@ -101,15 +105,16 @@ type pageData struct {
 	Title string // prefixo de <title>; vazio usa só o nome do app
 	Nav   string // página atual para aria-current na nav
 
-	Movies           []catalog.Movie
-	Filter           catalog.Filter
-	Filtered         bool
-	HasCrewFilter    bool // diretor/ator: abre o "Mais filtros" sozinho
-	Genres           []string
-	Sorts            []sortOption
-	Page             int
-	HasPrev, HasNext bool
-	PrevURL, NextURL string
+	Movies            []catalog.Movie
+	Filter            catalog.Filter
+	Filtered          bool
+	ActiveFilterCount int
+	HasCrewFilter     bool // diretor/ator: abre o "Mais filtros" sozinho
+	Genres            []string
+	Sorts             []sortOption
+	Page              int
+	HasPrev, HasNext  bool
+	PrevURL, NextURL  string
 
 	Current []catalog.QueueItem
 	Backup  []catalog.QueueItem
@@ -145,7 +150,8 @@ func New(cat Catalog, search Searcher, bundle *i18n.Bundle, defaultLocale string
 			}
 			return (n*100 + max - 1) / max
 		},
-		"add": func(a, b int) int { return a + b },
+		"add":  func(a, b int) int { return a + b },
+		"icon": icon,
 	}).ParseFS(templateFS, "templates/*.html")
 	if err != nil {
 		return nil, err
@@ -395,29 +401,22 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 	}
 	norm := filter.Normalize()
 	data := pageData{
-		T:      s.bundle.Func(locale),
-		Locale: locale,
-		UserID: s.userIDFor(r),
-		Title:  s.bundle.T(locale, "nav.movies"),
-		Nav:    "movies",
-		Movies: movies,
-		Filter: norm,
-		Filtered: norm.Query != "" || norm.Genre != "" || norm.Status != "" ||
-			norm.YearFrom > 0 || norm.YearTo > 0 || norm.MinRating > 0 ||
-			norm.Director != "" || norm.Actor != "",
-		HasCrewFilter: norm.Director != "" || norm.Actor != "",
-		Genres:        genres,
-		Sorts: []sortOption{
-			{"added", s.bundle.T(locale, "sort.added")},
-			{"rating", s.bundle.T(locale, "sort.rating")},
-			{"year", s.bundle.T(locale, "sort.year")},
-			{"runtime", s.bundle.T(locale, "sort.runtime")},
-			{"title", s.bundle.T(locale, "sort.title")},
-		},
-		Statuses: catalog.Statuses(),
-		Page:     page,
-		HasPrev:  page > 1,
-		HasNext:  hasNext,
+		T:                 s.bundle.Func(locale),
+		Locale:            locale,
+		UserID:            s.userIDFor(r),
+		Title:             s.bundle.T(locale, "nav.movies"),
+		Nav:               "movies",
+		Movies:            movies,
+		Filter:            norm,
+		Filtered:          norm.ActiveCount() > 0,
+		ActiveFilterCount: norm.ActiveCount(),
+		HasCrewFilter:     norm.Director != "" || norm.Actor != "",
+		Genres:            genres,
+		Sorts:             s.sortOptions(locale, r, norm.Sort),
+		Statuses:          catalog.Statuses(),
+		Page:              page,
+		HasPrev:           page > 1,
+		HasNext:           hasNext,
 	}
 	if data.HasPrev {
 		data.PrevURL = pageURL(r, page-1)
@@ -426,6 +425,31 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 		data.NextURL = pageURL(r, page+1)
 	}
 	s.render(w, "movies", data)
+}
+
+// sortOptions monta o controle de ordenação: links que preservam os filtros.
+func (s *Server) sortOptions(locale string, r *http.Request, current string) []sortOption {
+	options := []sortOption{
+		{Value: "added", Label: s.bundle.T(locale, "sort.added"), Icon: icon("clock")},
+		{Value: "rating", Label: s.bundle.T(locale, "sort.rating"), Icon: icon("star")},
+		{Value: "year", Label: s.bundle.T(locale, "sort.year"), Icon: icon("calendar")},
+		{Value: "runtime", Label: s.bundle.T(locale, "sort.runtime"), Icon: icon("timer")},
+		{Value: "title", Label: s.bundle.T(locale, "sort.title"), Icon: icon("text")},
+	}
+	for i := range options {
+		options[i].URL = withQuery(r, "sort", options[i].Value)
+		options[i].Active = options[i].Value == current
+	}
+	return options
+}
+
+// withQuery troca um parâmetro mantendo o resto da URL (e volta para a
+// primeira página, já que a ordem mudou).
+func withQuery(r *http.Request, key, value string) string {
+	q := r.URL.Query()
+	q.Set(key, value)
+	q.Del("page")
+	return "/movies?" + q.Encode()
 }
 
 // pageURL preserva os filtros da URL ao trocar de página.

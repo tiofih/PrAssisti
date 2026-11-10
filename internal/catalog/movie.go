@@ -137,6 +137,27 @@ var sortSQL = map[string]string{
 	"rating":  "um.rating DESC NULLS LAST",
 }
 
+// ActiveCount devolve quantos filtros (fora paginação e ordenação) estão em
+// uso. Alimenta o contador do botão "Filtros".
+func (f Filter) ActiveCount() int {
+	n := 0
+	for _, v := range []string{f.Query, f.Genre, f.Status, f.Director, f.Actor, f.Country, f.Language} {
+		if v != "" {
+			n++
+		}
+	}
+	if f.YearFrom > 0 {
+		n++
+	}
+	if f.YearTo > 0 {
+		n++
+	}
+	if f.MinRating > 0 {
+		n++
+	}
+	return n
+}
+
 func (f Filter) Normalize() Filter {
 	if f.Limit <= 0 {
 		f.Limit = DefaultLimit

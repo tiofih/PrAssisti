@@ -16,7 +16,10 @@
 
   <div class="filter-panel">
     <input type="checkbox" id="filters-toggle" class="filter-toggle" aria-label="{{call .T "filter.legend"}}"{{if .Filtered}} checked{{end}}>
-    <label class="filter-toggle__btn" for="filters-toggle">{{call .T "filter.legend"}}{{if .Filtered}} <span class="filter-panel__dot" aria-hidden="true"></span>{{end}}</label>
+    <label class="filter-toggle__btn" for="filters-toggle">
+      <span class="filter-toggle__icon">{{icon "funnel"}}</span>
+      {{call .T "filter.legend"}}{{if .Filtered}} <span class="filter-toggle__count">{{.ActiveFilterCount}}</span>{{end}}
+    </label>
     <form class="filters" method="get" action="/movies" role="search">
       <div class="filters__row">
         <div class="field field--search">
@@ -30,21 +33,20 @@
             {{range .Genres}}<option value="{{.}}">{{end}}
           </datalist>
         </div>
-        <div class="field">
-          <label for="f-status">{{call .T "filter.status"}}</label>
-          <select id="f-status" name="status">
-            <option value="">{{call .T "filter.status_all"}}</option>
-            {{range .Statuses}}<option value="{{.}}" {{if eq . $.Filter.Status}}selected{{end}}>{{call $.T (printf "status.%s" .)}}</option>{{end}}
-          </select>
-        </div>
-        <div class="field">
-          <label for="f-sort">{{call .T "filter.sort"}}</label>
-          <select id="f-sort" name="sort">
-            {{$sort := .Filter.Sort}}
-            {{range .Sorts}}<option value="{{.Value}}" {{if eq .Value $sort}}selected{{end}}>{{.Label}}</option>{{end}}
-          </select>
-        </div>
       </div>
+
+      <fieldset class="chips">
+        <legend>{{call .T "filter.status"}}</legend>
+        <div class="chips__row">
+          <input type="radio" id="st-all" name="status" value="" class="chip__input"{{if eq .Filter.Status ""}} checked{{end}}>
+          <label for="st-all" class="chip">{{call .T "filter.status_all"}}</label>
+          {{range .Statuses}}
+            <input type="radio" id="st-{{.}}" name="status" value="{{.}}" class="chip__input"{{if eq . $.Filter.Status}} checked{{end}}>
+            <label for="st-{{.}}" class="chip">{{call $.T (printf "status.%s" .)}}</label>
+          {{end}}
+        </div>
+      </fieldset>
+
       <div class="filters__row filters__row--sub">
         <div class="field">
           <label for="f-year-from">{{call .T "filter.year_from"}}</label>
@@ -80,6 +82,14 @@
       </div>
     </form>
   </div>
+
+  <nav class="sort" aria-label="{{call .T "filter.sort"}}">
+    {{range .Sorts}}
+      <a class="sort__item" href="{{.URL}}"{{if .Active}} aria-current="true"{{end}} title="{{.Label}}" aria-label="{{.Label}}">
+        {{.Icon}}<span class="sort__label">{{.Label}}</span>
+      </a>
+    {{end}}
+  </nav>
 
   {{if .Movies}}
     <div class="grid">

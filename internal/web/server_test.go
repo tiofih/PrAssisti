@@ -552,11 +552,11 @@ func TestMoviesFiltersAndStatusBadge(t *testing.T) {
 	if !strings.Contains(body, `<datalist id="genre-list">`) || !strings.Contains(body, `value="Drama"`) {
 		t.Fatalf("autocomplete de gênero ausente:\n%s", body)
 	}
-	if !strings.Contains(body, `value="watched" selected`) {
-		t.Fatalf("select de status sem item selecionado")
+	if !strings.Contains(body, `id="st-watched"`) || !strings.Contains(body, `value="watched" class="chip__input" checked`) {
+		t.Fatalf("chip de status sem item selecionado")
 	}
-	if !strings.Contains(body, `value="rating" selected`) {
-		t.Fatalf("select de ordenação sem item selecionado")
+	if !strings.Contains(body, `sort=rating`) {
+		t.Fatalf("link de ordenação por nota ausente")
 	}
 	if !strings.Contains(body, "card__status--watched") {
 		t.Fatalf("card sem badge de status")
@@ -787,8 +787,8 @@ func TestMoviesMoreFilters(t *testing.T) {
 	if !strings.Contains(body, `<details class="more-filters" open>`) {
 		t.Fatalf("Mais filtros deveria vir aberto quando há diretor/ator")
 	}
-	if !strings.Contains(body, `value="runtime" selected`) {
-		t.Fatalf("ordenação por duração sem item selecionado")
+	if !strings.Contains(body, `sort=runtime`) || !strings.Contains(body, `aria-current="true"`) {
+		t.Fatalf("ordenação por duração sem link ativo")
 	}
 	if !strings.Contains(body, "Limpar") {
 		t.Fatalf("filtro de equipe precisa contar como filtro ativo (botão Limpar)")
@@ -802,5 +802,32 @@ func TestMoviesMoreFiltersClosedByDefault(t *testing.T) {
 	body := rec.Body.String()
 	if !strings.Contains(body, `<details class="more-filters">`) {
 		t.Fatalf("Mais filtros deveria vir fechado sem diretor/ator")
+	}
+}
+
+func TestSortLinksPreserveFilters(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet,
+		"/movies?genre=Drama&status=watched&page=2", nil))
+	body := rec.Body.String()
+
+	if !strings.Contains(body, "genre=Drama") || !strings.Contains(body, "status=watched") {
+		t.Fatalf("link de ordenação perdeu os filtros:\n%s", body)
+	}
+	if strings.Contains(body, "page=2") {
+		t.Fatalf("trocar a ordem deveria voltar para a primeira página")
+	}
+}
+
+func TestFilterToggleShowsActiveCount(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet,
+		"/movies?genre=Drama&status=watched&year_from=1990", nil))
+	body := rec.Body.String()
+
+	if !strings.Contains(body, `class="filter-toggle__count">3<`) {
+		t.Fatalf("contador de filtros ativos ausente ou errado:\n%s", body)
 	}
 }
