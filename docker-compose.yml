@@ -1,0 +1,32 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: backlog
+      POSTGRES_PASSWORD: backlog
+      POSTGRES_DB: backlog
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U backlog -d backlog"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgres://backlog:backlog@db:5432/backlog?sslmode=disable
+      PORT: "8080"
+      DEFAULT_LOCALE: pt-BR
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

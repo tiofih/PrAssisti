@@ -1,0 +1,15 @@
+{
+  "app.title": {"other": "Backlog de Filmes"},
+  "nav.movies": {"other": "Filmes"},
+  "movies.empty": {"other": "Nenhum filme encontrado."},
+  "filter.search": {"other": "Buscar por título"},
+  "filter.genre": {"other": "Gênero"},
+  "filter.year_from": {"other": "Ano de"},
+  "filter.year_to": {"other": "Ano até"},
+  "filter.min_rating": {"other": "Nota mínima"},
+  "filter.apply": {"other": "Filtrar"},
+  "movie.year": {"other": "Ano"},
+  "movie.runtime": {"other": "Duração"},
+  "movie.rating": {"other": "Nota"},
+  "movie.back": {"other": "Voltar"}
+}

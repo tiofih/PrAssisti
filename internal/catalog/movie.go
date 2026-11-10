@@ -1,0 +1,156 @@
+package catalog
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+var ErrNotFound = errors.New("movie not found")
+
+type Movie struct {
+	ID       int64
+	Title    string
+	Year     int
+	Runtime  int
+	Rating   int
+	Status   string
+	Poster   string
+	Overview string
+}
+
+type Filter struct {
+	Query     string
+	Genre     string
+	Country   string
+	Language  string
+	YearFrom  int
+	YearTo    int
+	MinRating int
+	Director  string
+	Actor     string
+	Sort      string
+	Limit     int
+	Offset    int
+}
+
+const (
+	DefaultLimit = 24
+	MaxLimit     = 100
+)
+
+var sortSQL = map[string]string{
+	"added":   "m.created_at DESC",
+	"title":   "COALESCE(mt.title, m.original_title) ASC",
+	"year":    "m.release_year DESC NULLS LAST",
+	"runtime": "m.runtime ASC NULLS LAST",
+	"rating":  "um.rating DESC NULLS LAST",
+}
+
+func (f Filter) Normalize() Filter {
+	if f.Limit <= 0 {
+		f.Limit = DefaultLimit
+	}
+	if f.Limit > MaxLimit {
+		f.Limit = MaxLimit
+	}
+	if f.Offset < 0 {
+		f.Offset = 0
+	}
+	if _, ok := sortSQL[f.Sort]; !ok {
+		f.Sort = "added"
+	}
+	return f
+}
+
+// ListQuery devolve o SELECT com filtros aplicados. Locale e userID são os
+// dois primeiros argumentos; filtros e paginação vêm depois.
+func (f Filter) ListQuery(locale string, userID int64) (string, []any) {
+	f = f.Normalize()
+	args := []any{locale, userID}
+	conds := make([]string, 0, 8)
+
+	add := func(value any, expr string) {
+		args = append(args, value)
+		conds = append(conds, fmt.Sprintf(expr, len(args)))
+	}
+
+	if q := strings.TrimSpace(f.Query); q != "" {
+		add("%"+q+"%", "unaccent(COALESCE(mt.title, m.original_title)) ILIKE unaccent($%d)")
+	}
+	if f.Genre != "" {
+		add(f.Genre, "EXISTS (SELECT 1 FROM movie_genres mg JOIN genres g ON g.id = mg.genre_id WHERE mg.movie_id = m.id AND g.name = $%d)")
+	}
+	if f.YearFrom > 0 {
+		add(f.YearFrom, "m.release_year >= $%d")
+	}
+	if f.YearTo > 0 {
+		add(f.YearTo, "m.release_year <= $%d")
+	}
+	if f.Country != "" {
+		add(f.Country, "$%d = ANY(m.production_countries)")
+	}
+	if f.Language != "" {
+		add(f.Language, "m.original_language = $%d")
+	}
+	if f.MinRating > 0 {
+		add(f.MinRating, "um.rating >= $%d")
+	}
+	if f.Director != "" {
+		add("%"+f.Director+"%", "EXISTS (SELECT 1 FROM credits c JOIN people p ON p.id = c.person_id WHERE c.movie_id = m.id AND c.role = 'director' AND unaccent(p.name) ILIKE unaccent($%d))")
+	}
+	if f.Actor != "" {
+		add("%"+f.Actor+"%", "EXISTS (SELECT 1 FROM credits c JOIN people p ON p.id = c.person_id WHERE c.movie_id = m.id AND c.role = 'actor' AND unaccent(p.name) ILIKE unaccent($%d))")
+	}
+
+	where := ""
+	if len(conds) > 0 {
+		where = "\nWHERE " + strings.Join(conds, "\n  AND ")
+	}
+
+	query := fmt.Sprintf(`
+SELECT m.id,
+       COALESCE(mt.title, m.original_title) AS title,
+       COALESCE(m.release_year, 0) AS release_year,
+       COALESCE(m.runtime, 0) AS runtime,
+       COALESCE(m.poster_path, '') AS poster_path,
+       COALESCE(m.overview_pt, m.overview_en, '') AS overview,
+       COALESCE(um.status, '') AS status,
+       COALESCE(um.rating, 0) AS rating
+FROM movies m
+LEFT JOIN movie_titles mt ON mt.movie_id = m.id AND mt.locale = $1
+LEFT JOIN user_movies um ON um.movie_id = m.id AND um.user_id = NULLIF($2, 0)%s
+ORDER BY %s
+LIMIT $%d OFFSET $%d`, where, sortSQL[f.Sort], len(args)+1, len(args)+2)
+
+	args = append(args, f.Limit, f.Offset)
+	return query, args
+}
+
+func FilterFromValues(v map[string][]string) Filter {
+	get := func(key string) string {
+		if vs := v[key]; len(vs) > 0 {
+			return strings.TrimSpace(vs[0])
+		}
+		return ""
+	}
+	atoi := func(key string) int {
+		n, _ := strconv.Atoi(get(key))
+		return n
+	}
+	return Filter{
+		Query:     get("q"),
+		Genre:     get("genre"),
+		Country:   get("country"),
+		Language:  get("language"),
+		YearFrom:  atoi("year_from"),
+		YearTo:    atoi("year_to"),
+		MinRating: atoi("min_rating"),
+		Director:  get("director"),
+		Actor:     get("actor"),
+		Sort:      get("sort"),
+		Limit:     atoi("limit"),
+		Offset:    atoi("offset"),
+	}
+}

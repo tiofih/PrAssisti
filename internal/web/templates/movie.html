@@ -1,0 +1,38 @@
+{{define "movie"}}
+<!doctype html>
+<html lang="{{.Locale}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Movie.Title}} — {{call .T "app.title"}}</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #111; color: #eee; }
+    header { padding: 1rem 1.5rem; border-bottom: 1px solid #2a2a2a; }
+    header a { color: #eee; font-weight: 700; text-decoration: none; }
+    main { padding: 1.5rem; max-width: 900px; }
+    .layout { display: flex; gap: 1.5rem; flex-wrap: wrap; }
+    img { width: 220px; border-radius: .5rem; }
+    .meta { color: #999; }
+  </style>
+</head>
+<body>
+  <header><a href="/movies">{{call .T "app.title"}}</a></header>
+  <main>
+    <div class="layout">
+      {{if .Movie.Poster}}<img src="{{.Movie.Poster}}" alt="{{.Movie.Title}}">{{end}}
+      <div>
+        <h1>{{.Movie.Title}}</h1>
+        <p class="meta">
+          {{call .T "movie.year"}}: {{.Movie.Year}}
+          {{if .Movie.Runtime}} · {{call .T "movie.runtime"}}: {{.Movie.Runtime}} min{{end}}
+          {{if .Movie.Rating}} · {{call .T "movie.rating"}}: {{.Movie.Rating}}/10{{end}}
+        </p>
+        <p>{{.Movie.Overview}}</p>
+        <p><a href="/movies">{{call .T "movie.back"}}</a></p>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
+{{end}}

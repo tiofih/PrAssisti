@@ -1,0 +1,51 @@
+{{define "movies"}}
+<!doctype html>
+<html lang="{{.Locale}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{call .T "app.title"}}</title>
+  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #111; color: #eee; }
+    header { padding: 1rem 1.5rem; border-bottom: 1px solid #2a2a2a; }
+    header a { color: #eee; font-weight: 700; text-decoration: none; }
+    main { padding: 1.5rem; }
+    form { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.5rem; }
+    input, select, button { padding: .5rem .65rem; border-radius: .4rem; border: 1px solid #333; background: #1a1a1a; color: #eee; }
+    button { cursor: pointer; background: #2563eb; border-color: #2563eb; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1rem; }
+    .card { background: #1a1a1a; border-radius: .5rem; overflow: hidden; text-decoration: none; color: inherit; }
+    .card img { width: 100%; display: block; aspect-ratio: 2 / 3; object-fit: cover; }
+    .card h2 { font-size: .95rem; margin: .5rem .6rem .15rem; }
+    .card p { margin: 0 .6rem .6rem; color: #999; font-size: .8rem; }
+  </style>
+</head>
+<body>
+  <header><a href="/movies">{{call .T "app.title"}}</a></header>
+  <main>
+    <form method="get" action="/movies">
+      <input name="q" value="{{.Filter.Query}}" placeholder="{{call .T "filter.search"}}">
+      <input name="genre" value="{{.Filter.Genre}}" placeholder="{{call .T "filter.genre"}}">
+      <input name="year_from" type="number" value="{{if .Filter.YearFrom}}{{.Filter.YearFrom}}{{end}}" placeholder="{{call .T "filter.year_from"}}">
+      <input name="year_to" type="number" value="{{if .Filter.YearTo}}{{.Filter.YearTo}}{{end}}" placeholder="{{call .T "filter.year_to"}}">
+      <input name="min_rating" type="number" min="1" max="10" value="{{if .Filter.MinRating}}{{.Filter.MinRating}}{{end}}" placeholder="{{call .T "filter.min_rating"}}">
+      <button type="submit">{{call .T "filter.apply"}}</button>
+    </form>
+    {{$root := .}}
+    <div class="grid">
+      {{range .Movies}}
+        <a class="card" href="/movies/{{.ID}}">
+          {{if .Poster}}<img src="{{.Poster}}" alt="{{.Title}}" loading="lazy">{{end}}
+          <h2>{{.Title}}</h2>
+          <p>{{.Year}}{{if .Runtime}} · {{.Runtime}} min{{end}}</p>
+        </a>
+      {{else}}
+        <p>{{call $root.T "movies.empty"}}</p>
+      {{end}}
+    </div>
+  </main>
+</body>
+</html>
+{{end}}

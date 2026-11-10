@@ -1,0 +1,15 @@
+{
+  "app.title": {"other": "Movie Backlog"},
+  "nav.movies": {"other": "Movies"},
+  "movies.empty": {"other": "No movies found."},
+  "filter.search": {"other": "Search by title"},
+  "filter.genre": {"other": "Genre"},
+  "filter.year_from": {"other": "Year from"},
+  "filter.year_to": {"other": "Year to"},
+  "filter.min_rating": {"other": "Minimum rating"},
+  "filter.apply": {"other": "Filter"},
+  "movie.year": {"other": "Year"},
+  "movie.runtime": {"other": "Runtime"},
+  "movie.rating": {"other": "Rating"},
+  "movie.back": {"other": "Back"}
+}
