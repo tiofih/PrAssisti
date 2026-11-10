@@ -58,6 +58,23 @@
           <label for="f-min-rating">{{call .T "filter.min_rating"}}</label>
           <input id="f-min-rating" name="min_rating" type="number" min="1" max="10" value="{{if .Filter.MinRating}}{{.Filter.MinRating}}{{end}}" placeholder="7">
         </div>
+      </div>
+
+      <details class="more-filters"{{if .HasCrewFilter}} open{{end}}>
+        <summary>{{call .T "filter.more"}}{{if .HasCrewFilter}} <span class="filter-panel__dot" aria-hidden="true"></span>{{end}}</summary>
+        <div class="filters__row">
+          <div class="field">
+            <label for="f-director">{{call .T "filter.director"}}</label>
+            <input id="f-director" name="director" value="{{.Filter.Director}}" placeholder="{{call .T "filter.director_ph"}}" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="f-actor">{{call .T "filter.actor"}}</label>
+            <input id="f-actor" name="actor" value="{{.Filter.Actor}}" placeholder="{{call .T "filter.actor_ph"}}" autocomplete="off">
+          </div>
+        </div>
+      </details>
+
+      <div class="filters__row filters__row--actions">
         {{if .Filtered}}<a class="btn ghost" href="/movies">{{call .T "filter.clear"}}</a>{{end}}
         <button type="submit" class="btn--primary">{{call .T "filter.apply"}}</button>
       </div>

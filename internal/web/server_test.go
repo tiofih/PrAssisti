@@ -762,3 +762,45 @@ func TestPlainReviewStaysVisible(t *testing.T) {
 		t.Fatalf("checkbox não pode vir marcado")
 	}
 }
+
+func TestMoviesMoreFilters(t *testing.T) {
+	fake := &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}}
+	srv := newServer(t, fake)
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet,
+		"/movies?director=Kleber&actor=S%C3%B4nia&sort=runtime", nil))
+	body := rec.Body.String()
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if fake.lastFilter.Director != "Kleber" || fake.lastFilter.Actor != "Sônia" || fake.lastFilter.Sort != "runtime" {
+		t.Fatalf("filtro repassado = %+v", fake.lastFilter)
+	}
+	if !strings.Contains(body, `id="f-director"`) || !strings.Contains(body, `value="Kleber"`) {
+		t.Fatalf("campo de direção ausente ou sem valor")
+	}
+	if !strings.Contains(body, `id="f-actor"`) || !strings.Contains(body, `value="Sônia"`) {
+		t.Fatalf("campo de elenco ausente ou sem valor")
+	}
+	// com filtro de equipe ativo o bloco abre sozinho
+	if !strings.Contains(body, `<details class="more-filters" open>`) {
+		t.Fatalf("Mais filtros deveria vir aberto quando há diretor/ator")
+	}
+	if !strings.Contains(body, `value="runtime" selected`) {
+		t.Fatalf("ordenação por duração sem item selecionado")
+	}
+	if !strings.Contains(body, "Limpar") {
+		t.Fatalf("filtro de equipe precisa contar como filtro ativo (botão Limpar)")
+	}
+}
+
+func TestMoviesMoreFiltersClosedByDefault(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `<details class="more-filters">`) {
+		t.Fatalf("Mais filtros deveria vir fechado sem diretor/ator")
+	}
+}

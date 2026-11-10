@@ -104,6 +104,7 @@ type pageData struct {
 	Movies           []catalog.Movie
 	Filter           catalog.Filter
 	Filtered         bool
+	HasCrewFilter    bool // diretor/ator: abre o "Mais filtros" sozinho
 	Genres           []string
 	Sorts            []sortOption
 	Page             int
@@ -402,12 +403,15 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 		Movies: movies,
 		Filter: norm,
 		Filtered: norm.Query != "" || norm.Genre != "" || norm.Status != "" ||
-			norm.YearFrom > 0 || norm.YearTo > 0 || norm.MinRating > 0,
-		Genres: genres,
+			norm.YearFrom > 0 || norm.YearTo > 0 || norm.MinRating > 0 ||
+			norm.Director != "" || norm.Actor != "",
+		HasCrewFilter: norm.Director != "" || norm.Actor != "",
+		Genres:        genres,
 		Sorts: []sortOption{
 			{"added", s.bundle.T(locale, "sort.added")},
 			{"rating", s.bundle.T(locale, "sort.rating")},
 			{"year", s.bundle.T(locale, "sort.year")},
+			{"runtime", s.bundle.T(locale, "sort.runtime")},
 			{"title", s.bundle.T(locale, "sort.title")},
 		},
 		Statuses: catalog.Statuses(),

@@ -450,3 +450,69 @@ func TestSpoilerRoundTripAgainstPostgres(t *testing.T) {
 		t.Fatalf("spoiler deveria ter voltado a falso")
 	}
 }
+
+func TestCrewFiltersAgainstPostgres(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'tester')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO movies (id, original_title) VALUES (1, 'Bacurau'), (2, 'Aquarius')`); err != nil {
+		t.Fatalf("insert movies: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO people (id, name) VALUES (1, 'Kleber Mendonça Filho'), (2, 'Sônia Braga'), (3, 'Outra Pessoa')`); err != nil {
+		t.Fatalf("insert people: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO credits (movie_id, person_id, role) VALUES
+			(1, 1, 'director'), (2, 1, 'director'), (2, 2, 'actor')`); err != nil {
+		t.Fatalf("insert credits: %v", err)
+	}
+
+	store := NewStore(pool)
+
+	byDirector, err := store.List(ctx, "pt-BR", 1, Filter{Director: "kleber", Limit: 10})
+	if err != nil {
+		t.Fatalf("List por direção: %v", err)
+	}
+	if len(byDirector) != 2 {
+		t.Fatalf("direção devolveu %d filmes, want 2", len(byDirector))
+	}
+
+	byActor, err := store.List(ctx, "pt-BR", 1, Filter{Actor: "SÔNIA", Limit: 10})
+	if err != nil {
+		t.Fatalf("List por elenco: %v", err)
+	}
+	if len(byActor) != 1 || byActor[0].Title != "Aquarius" {
+		t.Fatalf("elenco = %+v, want Aquarius", byActor)
+	}
+
+	// ordenação por duração só existe agora na tela; o SQL já suportava
+	shortest, err := store.List(ctx, "pt-BR", 1, Filter{Sort: "runtime", Limit: 10})
+	if err != nil {
+		t.Fatalf("List por duração: %v", err)
+	}
+	if len(shortest) != 2 {
+		t.Fatalf("ordenação por duração devolveu %d filmes", len(shortest))
+	}
+}

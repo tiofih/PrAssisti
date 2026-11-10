@@ -391,11 +391,29 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
 .filters__row .field--search { flex: 2 1 240px; }
 .filters__row button, .filters__row .btn { flex: none; }
 .filters__row--sub { padding-top: 0.25rem; }
+.filters__row--actions { justify-content: flex-end; }
 @media (max-width: 560px) {
   .filters__row .field,
   .filters__row .field--search { flex: 1 1 100%; }
   .filters__row button, .filters__row .btn { flex: 1 1 100%; }
 }
+
+/* "Mais filtros": diretor e ator são ocasionais, não ficam à vista. */
+.more-filters { border-top: 1px solid var(--line-soft); padding-top: 0.75rem; }
+.more-filters > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 32px;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--step--1);
+  color: var(--muted);
+}
+.more-filters > summary::-webkit-details-marker { display: none; }
+.more-filters > summary::after { content: "▾"; font-size: 0.7rem; }
+.more-filters[open] > summary::after { transform: rotate(180deg); }
+.more-filters[open] > summary { margin-bottom: 0.6rem; }
 
 .toolbar {
   display: flex;
@@ -410,7 +428,24 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
 .toolbar .field { flex: 1; }
 .toolbar button { flex: none; white-space: nowrap; }
 @media (max-width: 560px) {
-  .toolbar { flex-direction: column; align-items: stretch; }
+  /* "Mais filtros": diretor e ator são ocasionais, não ficam à vista. */
+.more-filters { border-top: 1px solid var(--line-soft); padding-top: 0.75rem; }
+.more-filters > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 32px;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--step--1);
+  color: var(--muted);
+}
+.more-filters > summary::-webkit-details-marker { display: none; }
+.more-filters > summary::after { content: "▾"; font-size: 0.7rem; }
+.more-filters[open] > summary::after { transform: rotate(180deg); }
+.more-filters[open] > summary { margin-bottom: 0.6rem; }
+
+.toolbar { flex-direction: column; align-items: stretch; }
 }
 
 .section-gap { margin-top: clamp(28px, 4vw, 44px); }
