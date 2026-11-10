@@ -125,8 +125,17 @@ make restore DUMP=.../db-....dump VAULT_TAR=.../vault-....tar.gz
 
 ```bash
 make test              # unitários, sem banco
-make test-integration  # precisa de Postgres em TEST_DATABASE_URL (roda com -p 1)
+make test-integration  # cria e usa o banco backlog_test (roda com -p 1)
 ```
+
+Os testes de integração dão `TRUNCATE` nas tabelas e inserem ids explícitos.
+Por isso rodam contra um banco **dedicado** (`backlog_test`, criado pelo
+target) e não contra o de desenvolvimento: além de apagar os dados, eles
+deixariam as sequences atrás dos ids e o próximo filme adicionado pela
+interface falharia com `duplicate key`. A URL é validada — nome de banco que
+não termine em `_test` é recusado.
+
+Para apontar para outro banco: `make test-integration TEST_DB_URL=...`.
 
 ## Estrutura
 
