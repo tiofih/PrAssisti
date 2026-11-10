@@ -21,6 +21,17 @@ func RenderFilm(m MovieState) ([]byte, error) {
 	if m.Year > 0 {
 		fm["ano"] = strconv.Itoa(m.Year)
 	}
+	// Só o que existe: nota 0 e resenha vazia não entram no frontmatter, para
+	// a nota não ficar com propriedades vazias no Obsidian.
+	if m.Rating > 0 {
+		fm["nota"] = m.Rating
+	}
+	if m.Spoiler {
+		fm["spoiler"] = true
+	}
+	if m.Review != "" {
+		fm["resenha"] = m.Review
+	}
 
 	title := m.Title
 	if m.Year > 0 {
