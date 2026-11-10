@@ -4,6 +4,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111111">
+  <link rel="manifest" href="/manifest.webmanifest">
   <title>{{call .T "login.title"}} — {{call .T "app.title"}}</title>
   <style>
     :root { color-scheme: dark; }
@@ -22,6 +24,7 @@
     <input name="password" type="password" placeholder="{{call .T "login.password"}}" autocomplete="current-password" required>
     <button type="submit">{{call .T "login.submit"}}</button>
   </form>
+  <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js') }</script>
 </body>
 </html>
 {{end}}

@@ -139,5 +139,44 @@
   },
   "nav.logout": {
     "other": "Sair"
+  },
+  "stats.title": {
+    "other": "Estatísticas"
+  },
+  "stats.total": {
+    "other": "Catálogo"
+  },
+  "stats.watched": {
+    "other": "assistidos"
+  },
+  "stats.planned": {
+    "other": "planejados"
+  },
+  "stats.hours": {
+    "other": "Horas assistidas"
+  },
+  "stats.avg_rating": {
+    "other": "Nota média"
+  },
+  "stats.rated": {
+    "other": "avaliados"
+  },
+  "stats.queue": {
+    "other": "Fila"
+  },
+  "stats.by_decade": {
+    "other": "Por década"
+  },
+  "stats.by_kind": {
+    "other": "Por tipo"
+  },
+  "stats.ratings": {
+    "other": "Distribuição de notas"
+  },
+  "stats.top_rated": {
+    "other": "Melhores notas"
+  },
+  "stats.none": {
+    "other": "sem dados"
   }
 }

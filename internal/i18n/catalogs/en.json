@@ -139,5 +139,44 @@
   },
   "nav.logout": {
     "other": "Log out"
+  },
+  "stats.title": {
+    "other": "Statistics"
+  },
+  "stats.total": {
+    "other": "Catalog"
+  },
+  "stats.watched": {
+    "other": "watched"
+  },
+  "stats.planned": {
+    "other": "planned"
+  },
+  "stats.hours": {
+    "other": "Hours watched"
+  },
+  "stats.avg_rating": {
+    "other": "Average rating"
+  },
+  "stats.rated": {
+    "other": "rated"
+  },
+  "stats.queue": {
+    "other": "Queue"
+  },
+  "stats.by_decade": {
+    "other": "By decade"
+  },
+  "stats.by_kind": {
+    "other": "By type"
+  },
+  "stats.ratings": {
+    "other": "Rating distribution"
+  },
+  "stats.top_rated": {
+    "other": "Top rated"
+  },
+  "stats.none": {
+    "other": "no data"
   }
 }

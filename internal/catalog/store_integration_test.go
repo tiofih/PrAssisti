@@ -185,3 +185,51 @@ func TestStoreQueue(t *testing.T) {
 		t.Fatalf("após remover: current=%+v backup=%+v", current, backup)
 	}
 }
+
+func TestStoreStats(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, queue_items RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+
+	store := NewStore(pool)
+	userID, _ := store.EnsureUser(ctx, "stats")
+	m1, _ := store.Create(ctx, userID, MovieInput{Title: "A", Year: 1999, Runtime: 100, Kind: "filmes"})
+	m2, _ := store.Create(ctx, userID, MovieInput{Title: "B", Year: 2002, Runtime: 120, Kind: "filmes"})
+	_, _ = store.Create(ctx, userID, MovieInput{Title: "C", Year: 2002, Runtime: 90, Kind: "animacoes"})
+
+	_ = store.SetUserState(ctx, userID, m1, UserState{Status: "watched", Rating: 8})
+	_ = store.SetUserState(ctx, userID, m2, UserState{Status: "watched", Rating: 10})
+	_ = store.AddToQueue(ctx, userID, m1, QueueCurrent)
+
+	st, err := store.Stats(ctx, userID)
+	if err != nil {
+		t.Fatalf("Stats: %v", err)
+	}
+	if st.Total != 3 || st.Watched != 2 || st.Planned != 1 {
+		t.Fatalf("contadores = %+v", st)
+	}
+	if st.WatchedMinutes != 220 || st.AvgRating != 9 || st.Rated != 2 {
+		t.Fatalf("runtime/rating = %+v", st)
+	}
+	if st.QueueCurrent != 1 {
+		t.Fatalf("fila = %+v", st)
+	}
+	if len(st.TopRated) != 2 || st.TopRated[0].Rating != 10 {
+		t.Fatalf("top rated = %+v", st.TopRated)
+	}
+}

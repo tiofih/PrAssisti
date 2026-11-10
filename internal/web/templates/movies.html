@@ -4,6 +4,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111111">
+  <link rel="manifest" href="/manifest.webmanifest">
   <title>{{call .T "app.title"}}</title>
   <script src="https://unpkg.com/htmx.org@1.9.12"></script>
   <style>
@@ -23,7 +25,7 @@
   </style>
 </head>
 <body>
-  <header><a href="/movies">{{call .T "app.title"}}</a> · <a href="/movies">{{call .T "nav.movies"}}</a> · <a href="/queue">{{call .T "nav.queue"}}</a> · <a href="/movies/new">{{call .T "nav.new"}}</a> · <form method="post" action="/logout" style="display:inline"><button type="submit">{{call .T "nav.logout"}}</button></form></header>
+  <header><a href="/movies">{{call .T "app.title"}}</a> · <a href="/movies">{{call .T "nav.movies"}}</a> · <a href="/queue">{{call .T "nav.queue"}}</a> · <a href="/stats">{{call .T "stats.title"}}</a> · <a href="/movies/new">{{call .T "nav.new"}}</a> · <form method="post" action="/logout" style="display:inline"><button type="submit">{{call .T "nav.logout"}}</button></form></header>
   <main>
     <form method="get" action="/movies">
       <input name="q" value="{{.Filter.Query}}" placeholder="{{call .T "filter.search"}}">
@@ -46,6 +48,7 @@
       {{end}}
     </div>
   </main>
+  <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js') }</script>
 </body>
 </html>
 {{end}}

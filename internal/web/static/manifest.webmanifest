@@ -1,0 +1,13 @@
+{
+  "name": "PrAssisti",
+  "short_name": "PrAssisti",
+  "description": "Catálogo e fila de filmes self-hosted",
+  "start_url": "/movies",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#111111",
+  "theme_color": "#111111",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

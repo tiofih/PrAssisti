@@ -4,6 +4,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111111">
+  <link rel="manifest" href="/manifest.webmanifest">
   <title>{{.Movie.Title}} — {{call .T "app.title"}}</title>
   <style>
     :root { color-scheme: dark; }
@@ -17,7 +19,7 @@
   </style>
 </head>
 <body>
-  <header><a href="/movies">{{call .T "app.title"}}</a> · <a href="/movies">{{call .T "nav.movies"}}</a> · <a href="/queue">{{call .T "nav.queue"}}</a></header>
+  <header><a href="/movies">{{call .T "app.title"}}</a> · <a href="/movies">{{call .T "nav.movies"}}</a> · <a href="/queue">{{call .T "nav.queue"}}</a> · <a href="/stats">{{call .T "stats.title"}}</a></header>
   <main>
     <div class="layout">
       {{if .Movie.Poster}}<img src="{{.Movie.Poster}}" alt="{{.Movie.Title}}">{{end}}
@@ -63,6 +65,7 @@
       </div>
     </div>
   </main>
+  <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js') }</script>
 </body>
 </html>
 {{end}}

@@ -33,7 +33,9 @@ de `POSTER_DIR` (no compose, o diretório do vault montado como read-only).
   ficar vazio, uma senha é gerada e logada uma única vez.
 - Novos usuários: `go run ./cmd/adduser -user nome -password senha [-admin]`.
 - Sessões ficam no Postgres (cookie `HttpOnly`, 30 dias); `COOKIE_SECURE=1` atrás de HTTPS.
-- Público apenas `/login` e `/posters/`; o resto exige sessão.
+- Público apenas `/login`, `/posters/` e os assets do PWA; o resto exige sessão.
+- **CSRF**: POSTs com `Origin`/`Referer` de outro host são bloqueados (403); cookies são `SameSite=Lax`.
+- **Rate limit**: 5 tentativas de login por IP+usuário a cada 15 min; depois responde 429.
 
 ## Testes
 
@@ -73,6 +75,8 @@ internal/web        rotas, handlers e templates
 | POST | `/queue/{id}/remove` | sai da fila |
 | GET/POST | `/login` | login (público) |
 | POST | `/logout` | encerra a sessão |
+| GET | `/stats` | estatísticas do usuário |
+| GET | `/manifest.webmanifest` · `/sw.js` · `/icon.svg` | PWA (públicos) |
 
 ## Sync com o vault
 

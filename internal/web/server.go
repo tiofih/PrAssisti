@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"html/template"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tiofih/PrAssisti/internal/auth"
 	"github.com/tiofih/PrAssisti/internal/catalog"
@@ -28,6 +31,7 @@ type Catalog interface {
 	AddToQueue(ctx context.Context, userID, movieID int64, kind string) error
 	RemoveFromQueue(ctx context.Context, userID, movieID int64) error
 	MoveQueueItem(ctx context.Context, userID, movieID int64, dir int) error
+	Stats(ctx context.Context, userID int64) (catalog.Stats, error)
 }
 
 type Authenticator interface {
@@ -45,6 +49,9 @@ type Searcher interface {
 //go:embed templates/*.html
 var templateFS embed.FS
 
+//go:embed static/*
+var staticFS embed.FS
+
 type Server struct {
 	cat           Catalog
 	search        Searcher
@@ -54,6 +61,7 @@ type Server struct {
 	posterDir     string
 	auth          Authenticator
 	cookieSecure  bool
+	loginLimiter  *auth.LoginLimiter
 	tpl           *template.Template
 }
 
@@ -70,6 +78,7 @@ type pageData struct {
 	Movies   []catalog.Movie
 	Current  []catalog.QueueItem
 	Backup   []catalog.QueueItem
+	Stats    catalog.Stats
 	Movie    catalog.Movie
 	Filter   catalog.Filter
 	Form     catalog.MovieInput
@@ -84,7 +93,18 @@ func New(cat Catalog, search Searcher, bundle *i18n.Bundle, defaultLocale string
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cat: cat, search: search, bundle: bundle, defaultLocale: defaultLocale, userID: userID, posterDir: posterDir, auth: authStore, cookieSecure: cookieSecure, tpl: tpl}, nil
+	return &Server{
+		cat:           cat,
+		search:        search,
+		bundle:        bundle,
+		defaultLocale: defaultLocale,
+		userID:        userID,
+		posterDir:     posterDir,
+		auth:          authStore,
+		cookieSecure:  cookieSecure,
+		loginLimiter:  auth.NewLoginLimiter(5, 15*time.Minute),
+		tpl:           tpl,
+	}, nil
 }
 
 func (s *Server) Routes() http.Handler {
@@ -102,16 +122,76 @@ func (s *Server) Routes() http.Handler {
 	app.HandleFunc("POST /movies/{id}/queue", s.addToQueue)
 	app.HandleFunc("POST /queue/{id}/remove", s.removeFromQueue)
 	app.HandleFunc("POST /queue/{id}/move", s.moveQueue)
+	app.HandleFunc("GET /stats", s.stats)
 
 	root := http.NewServeMux()
 	root.HandleFunc("GET /login", s.loginForm)
 	root.HandleFunc("POST /login", s.login)
 	root.HandleFunc("POST /logout", s.logout)
+	root.HandleFunc("GET /manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) {
+		s.serveStatic(w, "manifest.webmanifest", "application/manifest+json")
+	})
+	root.HandleFunc("GET /sw.js", func(w http.ResponseWriter, r *http.Request) {
+		s.serveStatic(w, "sw.js", "text/javascript; charset=utf-8")
+	})
+	root.HandleFunc("GET /icon.svg", func(w http.ResponseWriter, r *http.Request) {
+		s.serveStatic(w, "icon.svg", "image/svg+xml")
+	})
 	if s.posterDir != "" {
 		root.Handle("GET /posters/", http.StripPrefix("/posters/", http.FileServer(http.Dir(s.posterDir))))
 	}
 	root.Handle("/", s.requireAuth(app))
-	return root
+	return s.sameOrigin(root)
+}
+
+// sameOrigin bloqueia POSTs cross-site (CSRF) quando Origin/Referer não batem.
+func (s *Server) sameOrigin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+		default:
+			if origin := r.Header.Get("Origin"); origin != "" {
+				if !sameHost(origin, r.Host) {
+					http.Error(w, "origem inválida", http.StatusForbidden)
+					return
+				}
+			} else if ref := r.Header.Get("Referer"); ref != "" {
+				if !sameHost(ref, r.Host) {
+					http.Error(w, "origem inválida", http.StatusForbidden)
+					return
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func sameHost(raw, host string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	if u.Host == host {
+		return true
+	}
+	return u.Hostname() == hostOnly(host)
+}
+
+func hostOnly(host string) string {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		return h
+	}
+	return host
+}
+
+func (s *Server) serveStatic(w http.ResponseWriter, name, contentType string) {
+	data, err := staticFS.ReadFile("static/" + name)
+	if err != nil {
+		http.NotFound(w, nil)
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	_, _ = w.Write(data)
 }
 
 func (s *Server) requireAuth(next http.Handler) http.Handler {
@@ -148,12 +228,21 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "formulário inválido", http.StatusBadRequest)
 		return
 	}
-	uid, err := s.auth.Authenticate(r.Context(), r.FormValue("username"), r.FormValue("password"))
+	username := r.FormValue("username")
+	key := hostOnly(r.RemoteAddr) + "|" + strings.ToLower(username)
+	if !s.loginLimiter.Allowed(key) {
+		w.WriteHeader(http.StatusTooManyRequests)
+		s.render(w, "login", pageData{T: s.bundle.Func(locale), Locale: locale, Error: "muitas tentativas; tente novamente mais tarde"})
+		return
+	}
+	uid, err := s.auth.Authenticate(r.Context(), username, r.FormValue("password"))
 	if err != nil {
+		s.loginLimiter.Fail(key)
 		w.WriteHeader(http.StatusUnauthorized)
 		s.render(w, "login", pageData{T: s.bundle.Func(locale), Locale: locale, Error: "credenciais inválidas"})
 		return
 	}
+	s.loginLimiter.Reset(key)
 	token, err := s.auth.CreateSession(r.Context(), uid)
 	if err != nil {
 		http.Error(w, "erro ao criar sessão", http.StatusInternalServerError)
@@ -350,6 +439,25 @@ func (s *Server) updateState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/movies/%d", id), http.StatusSeeOther)
+}
+
+func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
+	locale := s.locale(r)
+	st, err := s.cat.Stats(r.Context(), s.userIDFor(r))
+	if err != nil {
+		slog.Error("stats", "error", err)
+		http.Error(w, "erro ao carregar estatísticas", http.StatusBadGateway)
+		return
+	}
+	for i := range st.TopRated {
+		st.TopRated[i].Poster = posterURL(st.TopRated[i].Poster)
+	}
+	s.render(w, "stats", pageData{
+		T:      s.bundle.Func(locale),
+		Locale: locale,
+		UserID: s.userIDFor(r),
+		Stats:  st,
+	})
 }
 
 func (s *Server) queue(w http.ResponseWriter, r *http.Request) {

@@ -4,6 +4,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111111">
+  <link rel="manifest" href="/manifest.webmanifest">
   <title>{{call .T "form.edit"}} — {{.Movie.Title}}</title>
   <style>
     :root { color-scheme: dark; }
@@ -18,7 +20,7 @@
   </style>
 </head>
 <body>
-  <header><a href="/movies">{{call .T "app.title"}}</a> · <a href="/movies">{{call .T "nav.movies"}}</a> · <a href="/queue">{{call .T "nav.queue"}}</a></header>
+  <header><a href="/movies">{{call .T "app.title"}}</a> · <a href="/movies">{{call .T "nav.movies"}}</a> · <a href="/queue">{{call .T "nav.queue"}}</a> · <a href="/stats">{{call .T "stats.title"}}</a></header>
   <main>
     <h1>{{call .T "form.edit"}}: {{.Movie.Title}}</h1>
     <form method="post" action="/movies/{{.Movie.ID}}">
@@ -38,6 +40,7 @@
     </form>
     <p><a href="/movies/{{.Movie.ID}}">{{call .T "movie.back"}}</a></p>
   </main>
+  <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js') }</script>
 </body>
 </html>
 {{end}}

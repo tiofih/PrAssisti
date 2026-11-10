@@ -25,6 +25,7 @@ type fakeCatalog struct {
 	queueKind string
 	removed   int64
 	movedDir  int
+	statData  catalog.Stats
 }
 
 func (f *fakeCatalog) List(context.Context, string, int64, catalog.Filter) ([]catalog.Movie, error) {
@@ -75,6 +76,10 @@ func (f *fakeCatalog) RemoveFromQueue(_ context.Context, _, movieID int64) error
 func (f *fakeCatalog) MoveQueueItem(_ context.Context, _, _ int64, dir int) error {
 	f.movedDir = dir
 	return f.err
+}
+
+func (f *fakeCatalog) Stats(context.Context, int64) (catalog.Stats, error) {
+	return f.statData, f.err
 }
 
 func newServer(t *testing.T, cat Catalog) *Server {
@@ -293,5 +298,63 @@ func TestAuthAllowsSession(t *testing.T) {
 	srv.Routes().ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d", rec.Code)
+	}
+}
+
+func TestStatsPage(t *testing.T) {
+	fake := &fakeCatalog{statData: catalog.Stats{Total: 312, Watched: 59, WatchedMinutes: 7080, AvgRating: 8.1, Rated: 10}}
+	srv := newServer(t, fake)
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/stats", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "312") || !strings.Contains(body, "8.1") {
+		t.Fatalf("estatísticas não renderizadas:\n%s", body)
+	}
+}
+
+func TestCSRFBlocksCrossOrigin(t *testing.T) {
+	srv := newServerWithAuth(t, &fakeCatalog{})
+	form := url.Values{"username": {"user"}, "password": {"pass"}}
+	req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "https://evil.example")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}
+
+func TestLoginRateLimit(t *testing.T) {
+	srv := newServerWithAuth(t, &fakeCatalog{})
+	post := func() int {
+		form := url.Values{"username": {"user"}, "password": {"errada"}}
+		req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		srv.Routes().ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for i := 0; i < 5; i++ {
+		if code := post(); code != http.StatusUnauthorized {
+			t.Fatalf("tentativa %d = %d, want 401", i+1, code)
+		}
+	}
+	if code := post(); code != http.StatusTooManyRequests {
+		t.Fatalf("após 5 falhas = %d, want 429", code)
+	}
+}
+
+func TestPWAAssets(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	for _, path := range []string{"/manifest.webmanifest", "/sw.js", "/icon.svg"} {
+		rec := httptest.NewRecorder()
+		srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK || rec.Body.Len() == 0 {
+			t.Fatalf("%s status=%d len=%d", path, rec.Code, rec.Body.Len())
+		}
 	}
 }
