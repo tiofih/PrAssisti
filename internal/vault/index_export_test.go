@@ -78,3 +78,15 @@ func TestRenderIndexAddsMissingSection(t *testing.T) {
 		t.Fatalf("seção ausente não foi criada:\n%s", out)
 	}
 }
+
+func TestRenderIndexKeepsRemakes(t *testing.T) {
+	entries := []IndexEntry{
+		{Title: "O Convite", Year: 2015, Section: "Filmes"},
+		{Title: "O Convite", Year: 2026, Section: "Filmes"},
+	}
+	out, _ := RenderIndex([]byte("## Filmes\n"), entries)
+	got := string(out)
+	if !strings.Contains(got, "O Convite (2015)") || !strings.Contains(got, "O Convite (2026)") {
+		t.Fatalf("remakes deveriam permanecer separados:\n%s", got)
+	}
+}

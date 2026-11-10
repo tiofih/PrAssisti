@@ -70,6 +70,20 @@ go run ./cmd/vaultsync --vault /opt/data/sync/Filmes --index --apply
 - Entradas do índice sem nota no banco (**órfãs**) são preservadas.
 - Ordenação alfabética acento-insensível, com `✅` para assistidos.
 
+Conflitos (mudou nos dois lados ou sem base) nunca são sobrescritos:
+
+```bash
+go run ./cmd/vaultsync --vault /opt/data/sync/Filmes --list-conflicts
+go run ./cmd/vaultsync --vault /opt/data/sync/Filmes --resolve "Filmes/X (2001).md" --take db    # banco vence
+go run ./cmd/vaultsync --vault /opt/data/sync/Filmes --resolve "Filmes/X (2001).md" --take file  # nota vence
+```
+
+Sync automático ao salvar (watcher, aplica sempre):
+
+```bash
+go run ./cmd/vaultsync --vault /opt/data/sync/Filmes --watch --index
+```
+
 Regra 3-way por hash (arquivo × banco × base sincronizada):
 
 | Ação | Quando |

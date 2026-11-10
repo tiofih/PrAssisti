@@ -1,6 +1,9 @@
 package vault
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 type Action string
 
@@ -68,5 +71,25 @@ func Decide(file FileState, db DBState, base BaseState) Decision {
 		return Decision{ActionExportFile, "banco mais novo que a nota"}
 	default:
 		return Decision{ActionNoop, "sem mudança relevante"}
+	}
+}
+
+// Take indica qual lado vence na resolução de um conflito.
+type Take string
+
+const (
+	TakeFile Take = "file"
+	TakeDB   Take = "db"
+)
+
+// DecisionForTake traduz a escolha de resolução para a ação a executar.
+func DecisionForTake(take string) (Action, error) {
+	switch Take(take) {
+	case TakeFile:
+		return ActionUpdateDB, nil
+	case TakeDB:
+		return ActionExportFile, nil
+	default:
+		return "", fmt.Errorf("take inválido %q: use 'file' ou 'db'", take)
 	}
 }

@@ -40,3 +40,15 @@ func TestDecide(t *testing.T) {
 		})
 	}
 }
+
+func TestDecisionForTake(t *testing.T) {
+	if a, err := DecisionForTake("file"); err != nil || a != ActionUpdateDB {
+		t.Fatalf("file -> %s (%v)", a, err)
+	}
+	if a, err := DecisionForTake("db"); err != nil || a != ActionExportFile {
+		t.Fatalf("db -> %s (%v)", a, err)
+	}
+	if _, err := DecisionForTake("both"); err == nil {
+		t.Fatal("esperava erro para take inválido")
+	}
+}

@@ -139,7 +139,7 @@ func RenderIndex(existing []byte, entries []IndexEntry) ([]byte, bool) {
 		seen := map[string]bool{}
 		deduped := group[:0]
 		for _, e := range group {
-			k := normKey(e.Title)
+			k := normKey(e.Title) + "|" + strconv.Itoa(e.Year)
 			if seen[k] {
 				continue
 			}
