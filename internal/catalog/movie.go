@@ -25,6 +25,7 @@ type Movie struct {
 	Rating   int
 	Status   string
 	Review   string
+	Spoiler  bool
 	Poster   string
 	Overview string
 }
@@ -164,7 +165,8 @@ const movieColumns = `
        COALESCE(m.overview_pt, m.overview_en, '') AS overview,
        COALESCE(um.status, '') AS status,
        COALESCE(um.rating, 0) AS rating,
-       COALESCE(um.review, '') AS review`
+       COALESCE(um.review, '') AS review,
+       COALESCE(um.review_spoiler, false) AS review_spoiler`
 
 // ListQuery devolve o SELECT com filtros aplicados. Locale e userID são os
 // dois primeiros argumentos; filtros e paginação vêm depois.

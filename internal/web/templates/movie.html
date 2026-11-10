@@ -49,7 +49,16 @@
 
       <section class="panel" aria-labelledby="state-title">
         <h2 id="state-title">{{call .T "state.title"}}</h2>
-        {{if .Review}}<div class="review">{{.Review}}</div>{{end}}
+        {{if .Review}}
+          {{if .Movie.Spoiler}}
+            <details class="review review--spoiler">
+              <summary>{{call .T "state.reveal_spoiler"}}</summary>
+              <div class="review__body">{{.Review}}</div>
+            </details>
+          {{else}}
+            <div class="review">{{.Review}}</div>
+          {{end}}
+        {{end}}
         <details class="edit-state"{{if not .Review}} open{{end}}>
           <summary>{{call .T "state.edit"}}</summary>
         <form method="post" action="/movies/{{.Movie.ID}}/state">
@@ -71,7 +80,7 @@
             <textarea id="s-review" name="review" rows="4" placeholder="{{call .T "state.review_ph"}}">{{.Movie.Review}}</textarea>
           </div>
           <div class="form-actions">
-            <label class="check"><input type="checkbox" name="spoiler"> {{call .T "state.spoiler"}}</label>
+            <label class="check"><input type="checkbox" name="spoiler"{{if .Movie.Spoiler}} checked{{end}}> {{call .T "state.spoiler"}}</label>
             <span class="spacer"></span>
             <button type="submit" class="btn--primary">{{call .T "state.save"}}</button>
           </div>

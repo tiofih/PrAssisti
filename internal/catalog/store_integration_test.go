@@ -394,3 +394,59 @@ func TestQueueOrderingAgainstPostgres(t *testing.T) {
 		t.Fatalf("ordem após undo = %v, want [3 1 2]", got)
 	}
 }
+
+func TestSpoilerRoundTripAgainstPostgres(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'tester')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	store := NewStore(pool)
+	id, err := store.Create(ctx, 1, MovieInput{Title: "Bacurau", Kind: "filmes"})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	// A resenha é escrita com spoiler marcado...
+	if err := store.SetUserState(ctx, 1, id, UserState{Status: "watched", Review: "o final", Spoiler: true}); err != nil {
+		t.Fatalf("SetUserState: %v", err)
+	}
+	movie, err := store.Get(ctx, "pt-BR", 1, id)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if !movie.Spoiler || movie.Review != "o final" {
+		t.Fatalf("spoiler não voltou do banco: %+v", movie)
+	}
+
+	// ...e ao desmarcar, volta a falso.
+	if err := store.SetUserState(ctx, 1, id, UserState{Status: "watched", Review: "o final", Spoiler: false}); err != nil {
+		t.Fatalf("SetUserState: %v", err)
+	}
+	movie, err = store.Get(ctx, "pt-BR", 1, id)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if movie.Spoiler {
+		t.Fatalf("spoiler deveria ter voltado a falso")
+	}
+}

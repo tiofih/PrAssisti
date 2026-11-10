@@ -27,8 +27,9 @@ func scanMovie(row scannable) (Movie, error) {
 		year, runtime, rating    int
 		poster, overview, status string
 		review                   string
+		spoiler                  bool
 	)
-	if err := row.Scan(&m.ID, &m.Title, &year, &runtime, &poster, &overview, &status, &rating, &review); err != nil {
+	if err := row.Scan(&m.ID, &m.Title, &year, &runtime, &poster, &overview, &status, &rating, &review, &spoiler); err != nil {
 		return Movie{}, err
 	}
 	m.Year = year
@@ -36,6 +37,7 @@ func scanMovie(row scannable) (Movie, error) {
 	m.Rating = rating
 	m.Status = status
 	m.Review = review
+	m.Spoiler = spoiler
 	m.Poster = poster
 	m.Overview = overview
 	return m, nil
