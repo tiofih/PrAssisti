@@ -552,11 +552,11 @@ func TestMoviesFiltersAndStatusBadge(t *testing.T) {
 	if !strings.Contains(body, `<datalist id="genre-list">`) || !strings.Contains(body, `value="Drama"`) {
 		t.Fatalf("autocomplete de gênero ausente:\n%s", body)
 	}
-	if !strings.Contains(body, `value="watched" selected`) {
-		t.Fatalf("select de status sem item selecionado")
+	if !strings.Contains(body, `aria-current="true">Assistido</a>`) {
+		t.Fatalf("chip de status sem item ativo")
 	}
-	if !strings.Contains(body, `value="rating" selected`) {
-		t.Fatalf("select de ordenação sem item selecionado")
+	if !strings.Contains(body, `sort=rating`) {
+		t.Fatalf("link de ordenação por nota ausente")
 	}
 	if !strings.Contains(body, "card__status--watched") {
 		t.Fatalf("card sem badge de status")
@@ -567,14 +567,11 @@ func TestMoviesFilterPanelStartsClosedOnMobile(t *testing.T) {
 	rec := httptest.NewRecorder()
 	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies", nil))
 	body := rec.Body.String()
-	if !strings.Contains(body, `id="filters-toggle" class="filter-toggle"`) {
-		t.Fatalf("painel de filtros deveria começar recolhido no celular")
+	if !strings.Contains(body, `<details class="more-panel">`) {
+		t.Fatalf("campos de texto deveriam ficar atrás do Mais filtros")
 	}
-	if strings.Contains(body, `id="filters-toggle" class="filter-toggle" checked`) {
-		t.Fatalf("sem filtro ativo o toggle não pode vir marcado")
-	}
-	if !strings.Contains(body, "filter.legend") && !strings.Contains(body, "Filtros") {
-		t.Fatalf("summary do painel sem rótulo")
+	if !strings.Contains(body, "Mais filtros") {
+		t.Fatalf("toggle sem rótulo")
 	}
 }
 
@@ -760,5 +757,111 @@ func TestPlainReviewStaysVisible(t *testing.T) {
 	}
 	if strings.Contains(body, `name="spoiler" checked`) {
 		t.Fatalf("checkbox não pode vir marcado")
+	}
+}
+
+func TestMoviesMoreFilters(t *testing.T) {
+	fake := &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}}
+	srv := newServer(t, fake)
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet,
+		"/movies?director=Kleber&actor=S%C3%B4nia&sort=runtime", nil))
+	body := rec.Body.String()
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if fake.lastFilter.Director != "Kleber" || fake.lastFilter.Actor != "Sônia" || fake.lastFilter.Sort != "runtime" {
+		t.Fatalf("filtro repassado = %+v", fake.lastFilter)
+	}
+	if !strings.Contains(body, `id="f-director"`) || !strings.Contains(body, `value="Kleber"`) {
+		t.Fatalf("campo de direção ausente ou sem valor")
+	}
+	if !strings.Contains(body, `id="f-actor"`) || !strings.Contains(body, `value="Sônia"`) {
+		t.Fatalf("campo de elenco ausente ou sem valor")
+	}
+	// com filtro de equipe ativo o bloco abre sozinho
+	if !strings.Contains(body, `<details class="more-panel" open>`) {
+		t.Fatalf("Mais filtros deveria vir aberto quando há diretor/ator")
+	}
+	if !strings.Contains(body, `sort=runtime`) || !strings.Contains(body, `aria-current="true"`) {
+		t.Fatalf("ordenação por duração sem link ativo")
+	}
+	if !strings.Contains(body, "Limpar") {
+		t.Fatalf("filtro de equipe precisa contar como filtro ativo (botão Limpar)")
+	}
+}
+
+func TestMoviesMoreFiltersClosedByDefault(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `<details class="more-panel">`) {
+		t.Fatalf("Mais filtros deveria vir fechado sem filtro de texto")
+	}
+}
+
+func TestSortLinksPreserveFilters(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet,
+		"/movies?genre=Drama&status=watched&page=2", nil))
+	body := rec.Body.String()
+
+	if !strings.Contains(body, "genre=Drama") || !strings.Contains(body, "status=watched") {
+		t.Fatalf("link de ordenação perdeu os filtros:\n%s", body)
+	}
+	if strings.Contains(body, "page=2") {
+		t.Fatalf("trocar a ordem deveria voltar para a primeira página")
+	}
+}
+
+func TestFilterToggleShowsActiveCount(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet,
+		"/movies?genre=Drama&status=watched&year_from=1990", nil))
+	body := rec.Body.String()
+
+	// gênero + ano de = 2 filtros de texto (status tem barra própria)
+	if !strings.Contains(body, `class="filter-count">2<`) {
+		t.Fatalf("contador de filtros de texto ausente ou errado:\n%s", body)
+	}
+}
+
+func TestStatusChipsAreLinksAndPreserveState(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet,
+		"/movies?sort=runtime&genre=Drama", nil))
+	body := rec.Body.String()
+
+	// chip de status é link (um clique filtra, sem submit)
+	if !strings.Contains(body, `class="chip" href="/movies?`) {
+		t.Fatalf("chips deveriam ser links:\n%s", body)
+	}
+	// e o link preserva ordenação e os demais filtros
+	if !strings.Contains(body, "sort=runtime") || !strings.Contains(body, "genre=Drama") {
+		t.Fatalf("link do chip perdeu estado da tela")
+	}
+	// "Todos" (valor vazio) não pode carregar status= vazio na URL
+	if strings.Contains(body, "status=&") || strings.Contains(body, "?status=&amp;") {
+		t.Fatalf("chip Todos não deveria emitir status vazio")
+	}
+}
+
+func TestMorePanelFormPreservesStatusAndSort(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet,
+		"/movies?status=watched&sort=rating", nil))
+	body := rec.Body.String()
+
+	if !strings.Contains(body, `<input type="hidden" name="status" value="watched">`) {
+		t.Fatalf("form do Mais filtros precisa carregar o status atual")
+	}
+	if !strings.Contains(body, `<input type="hidden" name="sort" value="rating">`) {
+		t.Fatalf("form do Mais filtros precisa carregar a ordenação atual")
 	}
 }

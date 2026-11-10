@@ -400,5 +400,23 @@
   },
   "state.reveal_spoiler": {
     "other": "This review has spoilers — show anyway"
+  },
+  "filter.more": {
+    "other": "More filters"
+  },
+  "filter.director": {
+    "other": "Director"
+  },
+  "filter.director_ph": {
+    "other": "e.g. Kleber Mendonça"
+  },
+  "filter.actor": {
+    "other": "Cast"
+  },
+  "filter.actor_ph": {
+    "other": "e.g. Sônia Braga"
+  },
+  "sort.runtime": {
+    "other": "Shortest"
   }
 }
