@@ -27,12 +27,17 @@ type fakeCatalog struct {
 	removed    int64
 	movedDir   int
 	statData   catalog.Stats
+	genres     []string
 	lastFilter catalog.Filter
 }
 
 func (f *fakeCatalog) List(_ context.Context, _ string, _ int64, filter catalog.Filter) ([]catalog.Movie, error) {
 	f.lastFilter = filter
 	return f.movies, f.err
+}
+
+func (f *fakeCatalog) Genres(context.Context) ([]string, error) {
+	return f.genres, nil
 }
 
 func (f *fakeCatalog) Get(context.Context, string, int64, int64) (catalog.Movie, error) {
@@ -486,5 +491,54 @@ func TestQueueFlashOffersUndo(t *testing.T) {
 	}
 	if !strings.Contains(body, `value="backup"`) {
 		t.Fatalf("undo precisa restaurar o tipo de fila")
+	}
+}
+
+func TestMoviesFiltersAndStatusBadge(t *testing.T) {
+	fake := &fakeCatalog{
+		movies: []catalog.Movie{
+			{ID: 1, Title: "Cidade de Deus", Year: 2002, Status: "watched", Rating: 9},
+			{ID: 2, Title: "Bacurau", Year: 2019},
+		},
+		genres: []string{"Animação", "Drama"},
+	}
+	srv := newServer(t, fake)
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies?status=watched&sort=rating&genre=drama", nil))
+	body := rec.Body.String()
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if fake.lastFilter.Status != "watched" || fake.lastFilter.Sort != "rating" {
+		t.Fatalf("filtro repassado = %+v", fake.lastFilter)
+	}
+	if !strings.Contains(body, `<datalist id="genre-list">`) || !strings.Contains(body, `value="Drama"`) {
+		t.Fatalf("autocomplete de gênero ausente:\n%s", body)
+	}
+	if !strings.Contains(body, `value="watched" selected`) {
+		t.Fatalf("select de status sem item selecionado")
+	}
+	if !strings.Contains(body, `value="rating" selected`) {
+		t.Fatalf("select de ordenação sem item selecionado")
+	}
+	if !strings.Contains(body, "card__status--watched") {
+		t.Fatalf("card sem badge de status")
+	}
+}
+
+func TestMoviesFilterPanelStartsClosedOnMobile(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `id="filters-toggle" class="filter-toggle"`) {
+		t.Fatalf("painel de filtros deveria começar recolhido no celular")
+	}
+	if strings.Contains(body, `id="filters-toggle" class="filter-toggle" checked`) {
+		t.Fatalf("sem filtro ativo o toggle não pode vir marcado")
+	}
+	if !strings.Contains(body, "filter.legend") && !strings.Contains(body, "Filtros") {
+		t.Fatalf("summary do painel sem rótulo")
 	}
 }

@@ -24,6 +24,7 @@ import (
 
 type Catalog interface {
 	List(ctx context.Context, locale string, userID int64, f catalog.Filter) ([]catalog.Movie, error)
+	Genres(ctx context.Context) ([]string, error)
 	Get(ctx context.Context, locale string, userID, id int64) (catalog.Movie, error)
 	Create(ctx context.Context, userID int64, in catalog.MovieInput) (int64, error)
 	Update(ctx context.Context, id int64, in catalog.MovieInput) error
@@ -83,6 +84,12 @@ type ctxKey int
 
 const userIDKey ctxKey = 1
 
+// sortOption é uma entrada do select de ordenação.
+type sortOption struct {
+	Value string
+	Label string
+}
+
 type pageData struct {
 	T      func(string) string
 	Locale string
@@ -93,6 +100,9 @@ type pageData struct {
 
 	Movies           []catalog.Movie
 	Filter           catalog.Filter
+	Filtered         bool
+	Genres           []string
+	Sorts            []sortOption
 	Page             int
 	HasPrev, HasNext bool
 	PrevURL, NextURL string
@@ -370,17 +380,33 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 	for i := range movies {
 		movies[i].Poster = posterURL(movies[i].Poster)
 	}
+	genres, err := s.cat.Genres(r.Context())
+	if err != nil {
+		// Autocomplete é conveniência: sem ele a tela ainda funciona.
+		slog.Warn("list genres", "error", err)
+	}
+	norm := filter.Normalize()
 	data := pageData{
-		T:       s.bundle.Func(locale),
-		Locale:  locale,
-		UserID:  s.userIDFor(r),
-		Title:   s.bundle.T(locale, "nav.movies"),
-		Nav:     "movies",
-		Movies:  movies,
-		Filter:  filter.Normalize(),
-		Page:    page,
-		HasPrev: page > 1,
-		HasNext: hasNext,
+		T:      s.bundle.Func(locale),
+		Locale: locale,
+		UserID: s.userIDFor(r),
+		Title:  s.bundle.T(locale, "nav.movies"),
+		Nav:    "movies",
+		Movies: movies,
+		Filter: norm,
+		Filtered: norm.Query != "" || norm.Genre != "" || norm.Status != "" ||
+			norm.YearFrom > 0 || norm.YearTo > 0 || norm.MinRating > 0,
+		Genres: genres,
+		Sorts: []sortOption{
+			{"added", s.bundle.T(locale, "sort.added")},
+			{"rating", s.bundle.T(locale, "sort.rating")},
+			{"year", s.bundle.T(locale, "sort.year")},
+			{"title", s.bundle.T(locale, "sort.title")},
+		},
+		Statuses: catalog.Statuses(),
+		Page:     page,
+		HasPrev:  page > 1,
+		HasNext:  hasNext,
 	}
 	if data.HasPrev {
 		data.PrevURL = pageURL(r, page-1)

@@ -325,24 +325,76 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
   padding-top: 0.25rem;
 }
 
+.filter-panel { margin-bottom: clamp(20px, 3vw, 32px); }
+
+/* O toggle é um checkbox (sem JS): no celular os filtros começam recolhidos
+   para o primeiro pôster subir; no desktop o rótulo some e o painel fica
+   sempre aberto. */
+.filter-toggle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.filter-toggle__btn {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  font-size: var(--step--1);
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+.filter-toggle__btn::after {
+  content: "▾";
+  font-size: 0.7rem;
+  transition: transform 140ms ease;
+}
+.filter-toggle:checked + .filter-toggle__btn::after { transform: rotate(180deg); }
+.filter-toggle:focus-visible + .filter-toggle__btn {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
+.filter-panel__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+/* Desktop: o painel está sempre aberto, então o toggle não existe — some do
+   DOM visual e da ordem de tabulação. */
+@media (min-width: 561px) {
+  .filter-toggle, .filter-toggle__btn { display: none; }
+}
+@media (max-width: 560px) {
+  .filter-toggle:not(:checked) ~ .filters { display: none; }
+}
+
 .filters {
   display: grid;
-  grid-template-columns: 2fr repeat(4, minmax(0, 1fr)) auto;
   gap: 0.75rem;
-  align-items: end;
   padding: 1rem;
   background: var(--surface);
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-lg);
-  margin-bottom: clamp(20px, 3vw, 32px);
 }
-@media (max-width: 900px) {
-  .filters { grid-template-columns: 1fr 1fr; }
-  .filters .field--wide { grid-column: 1 / -1; }
-  .filters button { grid-column: 1 / -1; }
+.filters__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
 }
+.filters__row .field { flex: 1 1 150px; }
+.filters__row .field--search { flex: 2 1 240px; }
+.filters__row button, .filters__row .btn { flex: none; }
+.filters__row--sub { padding-top: 0.25rem; }
 @media (max-width: 560px) {
-  .filters { grid-template-columns: 1fr; }
+  .filters__row .field,
+  .filters__row .field--search { flex: 1 1 100%; }
+  .filters__row button, .filters__row .btn { flex: 1 1 100%; }
 }
 
 .toolbar {
@@ -443,6 +495,15 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
   font-variant-numeric: tabular-nums;
 }
 .card__meta .rating { color: var(--accent); }
+.card__status {
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
+  margin-top: 0.15rem;
+}
+.card__status--watched, .card__status--watching { color: var(--accent); }
+.card__status--dropped { text-decoration: line-through; }
 
 /* estado vazio: ocupa a linha toda, não uma célula do grid */
 .empty-state {

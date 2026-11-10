@@ -14,29 +14,55 @@
     </div>
   </div>
 
-  <form class="filters" method="get" action="/movies" role="search">
-    <div class="field field--wide">
-      <label for="f-q">{{call .T "filter.search"}}</label>
-      <input id="f-q" name="q" type="search" value="{{.Filter.Query}}" placeholder="{{call .T "filter.search_ph"}}">
-    </div>
-    <div class="field">
-      <label for="f-genre">{{call .T "filter.genre"}}</label>
-      <input id="f-genre" name="genre" value="{{.Filter.Genre}}" placeholder="{{call .T "filter.genre_ph"}}">
-    </div>
-    <div class="field">
-      <label for="f-year-from">{{call .T "filter.year_from"}}</label>
-      <input id="f-year-from" name="year_from" type="number" min="1888" max="2100" value="{{if .Filter.YearFrom}}{{.Filter.YearFrom}}{{end}}" placeholder="1990">
-    </div>
-    <div class="field">
-      <label for="f-year-to">{{call .T "filter.year_to"}}</label>
-      <input id="f-year-to" name="year_to" type="number" min="1888" max="2100" value="{{if .Filter.YearTo}}{{.Filter.YearTo}}{{end}}" placeholder="2026">
-    </div>
-    <div class="field">
-      <label for="f-min-rating">{{call .T "filter.min_rating"}}</label>
-      <input id="f-min-rating" name="min_rating" type="number" min="1" max="10" value="{{if .Filter.MinRating}}{{.Filter.MinRating}}{{end}}" placeholder="7">
-    </div>
-    <button type="submit" class="btn--primary">{{call .T "filter.apply"}}</button>
-  </form>
+  <div class="filter-panel">
+    <input type="checkbox" id="filters-toggle" class="filter-toggle" aria-label="{{call .T "filter.legend"}}"{{if .Filtered}} checked{{end}}>
+    <label class="filter-toggle__btn" for="filters-toggle">{{call .T "filter.legend"}}{{if .Filtered}} <span class="filter-panel__dot" aria-hidden="true"></span>{{end}}</label>
+    <form class="filters" method="get" action="/movies" role="search">
+      <div class="filters__row">
+        <div class="field field--search">
+          <label for="f-q">{{call .T "filter.search"}}</label>
+          <input id="f-q" name="q" type="search" value="{{.Filter.Query}}" placeholder="{{call .T "filter.search_ph"}}">
+        </div>
+        <div class="field">
+          <label for="f-genre">{{call .T "filter.genre"}}</label>
+          <input id="f-genre" name="genre" value="{{.Filter.Genre}}" list="genre-list" placeholder="{{call .T "filter.genre_ph"}}" autocomplete="off">
+          <datalist id="genre-list">
+            {{range .Genres}}<option value="{{.}}">{{end}}
+          </datalist>
+        </div>
+        <div class="field">
+          <label for="f-status">{{call .T "filter.status"}}</label>
+          <select id="f-status" name="status">
+            <option value="">{{call .T "filter.status_all"}}</option>
+            {{range .Statuses}}<option value="{{.}}" {{if eq . $.Filter.Status}}selected{{end}}>{{call $.T (printf "status.%s" .)}}</option>{{end}}
+          </select>
+        </div>
+        <div class="field">
+          <label for="f-sort">{{call .T "filter.sort"}}</label>
+          <select id="f-sort" name="sort">
+            {{$sort := .Filter.Sort}}
+            {{range .Sorts}}<option value="{{.Value}}" {{if eq .Value $sort}}selected{{end}}>{{.Label}}</option>{{end}}
+          </select>
+        </div>
+      </div>
+      <div class="filters__row filters__row--sub">
+        <div class="field">
+          <label for="f-year-from">{{call .T "filter.year_from"}}</label>
+          <input id="f-year-from" name="year_from" type="number" min="1888" max="2100" value="{{if .Filter.YearFrom}}{{.Filter.YearFrom}}{{end}}" placeholder="1990">
+        </div>
+        <div class="field">
+          <label for="f-year-to">{{call .T "filter.year_to"}}</label>
+          <input id="f-year-to" name="year_to" type="number" min="1888" max="2100" value="{{if .Filter.YearTo}}{{.Filter.YearTo}}{{end}}" placeholder="2026">
+        </div>
+        <div class="field">
+          <label for="f-min-rating">{{call .T "filter.min_rating"}}</label>
+          <input id="f-min-rating" name="min_rating" type="number" min="1" max="10" value="{{if .Filter.MinRating}}{{.Filter.MinRating}}{{end}}" placeholder="7">
+        </div>
+        {{if .Filtered}}<a class="btn ghost" href="/movies">{{call .T "filter.clear"}}</a>{{end}}
+        <button type="submit" class="btn--primary">{{call .T "filter.apply"}}</button>
+      </div>
+    </form>
+  </div>
 
   {{if .Movies}}
     <div class="grid">
@@ -44,7 +70,7 @@
         <a class="card" href="/movies/{{.ID}}">
           <div class="card__art">
             {{if .Poster}}
-              <img src="{{.Poster}}" alt="" loading="lazy" {{if .Title}}aria-hidden="true"{{end}}>
+              <img src="{{.Poster}}" alt="" loading="lazy" aria-hidden="true">
             {{else}}
               <div class="card__fallback" aria-hidden="true">{{printf "%.1s" .Title}}</div>
             {{end}}
@@ -54,6 +80,7 @@
             <span class="card__meta">
               {{if .Year}}{{.Year}}{{end}}{{if .Runtime}} · {{.Runtime}} min{{end}}{{if .Rating}} · <span class="rating">{{.Rating}}/10</span>{{end}}
             </span>
+            {{if .Status}}<span class="card__status card__status--{{.Status}}">{{call $.T (printf "status.%s" .Status)}}</span>{{end}}
           </div>
         </a>
       {{end}}
