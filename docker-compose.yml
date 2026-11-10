@@ -17,6 +17,7 @@ services:
 
   app:
     build: .
+    user: "10000:10000"
     ports:
       - "${APP_PORT:-8080}:8080"
     volumes:

@@ -37,6 +37,10 @@ docker compose up -d --build
 App em `http://<ip>:${APP_PORT}` (padrão 8090 neste VPS); Postgres publicado
 apenas em `127.0.0.1`. O serviço `sync` roda o watcher do vault.
 
+O serviço `app` roda como **uid 10000** (dono do vault) para ler
+`Projetos/assets/posters` (diretório `770 10000:10000`); sem isso o
+`FileServer` devolve 403.
+
 ## Backup
 
 ```bash
