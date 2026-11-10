@@ -121,5 +121,23 @@
   },
   "queue.down": {
     "other": "descer"
+  },
+  "login.title": {
+    "other": "Entrar"
+  },
+  "login.user": {
+    "other": "Usuário"
+  },
+  "login.password": {
+    "other": "Senha"
+  },
+  "login.submit": {
+    "other": "Entrar"
+  },
+  "login.error": {
+    "other": "Credenciais inválidas"
+  },
+  "nav.logout": {
+    "other": "Sair"
   }
 }

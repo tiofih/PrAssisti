@@ -27,6 +27,14 @@ O serviço `sync` roda `vaultsync --watch --index` com o vault em `${VAULT_PATH}
 (padrão `/opt/data/sync/Filmes`). Pôsteres são servidos em `/posters/` a partir
 de `POSTER_DIR` (no compose, o diretório do vault montado como read-only).
 
+## Auth
+
+- Bootstrap no primeiro start: `ADMIN_USER` + `ADMIN_PASSWORD`. Se `ADMIN_PASSWORD`
+  ficar vazio, uma senha é gerada e logada uma única vez.
+- Novos usuários: `go run ./cmd/adduser -user nome -password senha [-admin]`.
+- Sessões ficam no Postgres (cookie `HttpOnly`, 30 dias); `COOKIE_SECURE=1` atrás de HTTPS.
+- Público apenas `/login` e `/posters/`; o resto exige sessão.
+
 ## Testes
 
 ```bash
@@ -63,6 +71,8 @@ internal/web        rotas, handlers e templates
 | POST | `/movies/{id}/queue` | entra na fila (`kind=current|backup`) |
 | POST | `/queue/{id}/move` | reordena (`dir=up|down`) |
 | POST | `/queue/{id}/remove` | sai da fila |
+| GET/POST | `/login` | login (público) |
+| POST | `/logout` | encerra a sessão |
 
 ## Sync com o vault
 

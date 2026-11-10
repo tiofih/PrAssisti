@@ -23,7 +23,7 @@
   </style>
 </head>
 <body>
-  <header><a href="/movies">{{call .T "app.title"}}</a> · <a href="/movies">{{call .T "nav.movies"}}</a> · <a href="/queue">{{call .T "nav.queue"}}</a> · <a href="/movies/new">{{call .T "nav.new"}}</a></header>
+  <header><a href="/movies">{{call .T "app.title"}}</a> · <a href="/movies">{{call .T "nav.movies"}}</a> · <a href="/queue">{{call .T "nav.queue"}}</a> · <a href="/movies/new">{{call .T "nav.new"}}</a> · <form method="post" action="/logout" style="display:inline"><button type="submit">{{call .T "nav.logout"}}</button></form></header>
   <main>
     <form method="get" action="/movies">
       <input name="q" value="{{.Filter.Query}}" placeholder="{{call .T "filter.search"}}">

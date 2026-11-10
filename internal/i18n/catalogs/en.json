@@ -121,5 +121,23 @@
   },
   "queue.down": {
     "other": "move down"
+  },
+  "login.title": {
+    "other": "Sign in"
+  },
+  "login.user": {
+    "other": "Username"
+  },
+  "login.password": {
+    "other": "Password"
+  },
+  "login.submit": {
+    "other": "Sign in"
+  },
+  "login.error": {
+    "other": "Invalid credentials"
+  },
+  "nav.logout": {
+    "other": "Log out"
   }
 }

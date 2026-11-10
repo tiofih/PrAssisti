@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tiofih/PrAssisti/internal/auth"
 	"github.com/tiofih/PrAssisti/internal/catalog"
 	"github.com/tiofih/PrAssisti/internal/i18n"
 )
@@ -82,7 +83,7 @@ func newServer(t *testing.T, cat Catalog) *Server {
 	if err != nil {
 		t.Fatalf("i18n.New() error = %v", err)
 	}
-	srv, err := New(cat, nil, bundle, "pt-BR", 1, "")
+	srv, err := New(cat, nil, bundle, "pt-BR", 1, "", nil, false)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -223,5 +224,74 @@ func TestMoveQueue(t *testing.T) {
 	srv.Routes().ServeHTTP(rec, req)
 	if rec.Code != http.StatusSeeOther || fake.movedDir != -1 {
 		t.Fatalf("status=%d dir=%d", rec.Code, fake.movedDir)
+	}
+}
+
+type fakeAuth struct{}
+
+func (fakeAuth) Authenticate(_ context.Context, username, password string) (int64, error) {
+	if username == "user" && password == "pass" {
+		return 1, nil
+	}
+	return 0, auth.ErrInvalidCredentials
+}
+
+func (fakeAuth) CreateSession(context.Context, int64) (string, error) { return "tok", nil }
+
+func (fakeAuth) UserForSession(_ context.Context, token string) (int64, error) {
+	if token == "tok" {
+		return 1, nil
+	}
+	return 0, auth.ErrInvalidSession
+}
+
+func (fakeAuth) DeleteSession(context.Context, string) error { return nil }
+
+func newServerWithAuth(t *testing.T, cat Catalog) *Server {
+	t.Helper()
+	bundle, err := i18n.New("pt-BR")
+	if err != nil {
+		t.Fatalf("i18n.New() error = %v", err)
+	}
+	srv, err := New(cat, nil, bundle, "pt-BR", 1, "", fakeAuth{}, false)
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	return srv
+}
+
+func TestAuthRedirectsToLogin(t *testing.T) {
+	srv := newServerWithAuth(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies", nil))
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login" {
+		t.Fatalf("status=%d location=%q", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestLoginSetsCookie(t *testing.T) {
+	srv := newServerWithAuth(t, &fakeCatalog{})
+	form := url.Values{"username": {"user"}, "password": {"pass"}}
+	req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/movies" {
+		t.Fatalf("status=%d location=%q", rec.Code, rec.Header().Get("Location"))
+	}
+	if !strings.Contains(rec.Header().Get("Set-Cookie"), "prassisti_session=tok") {
+		t.Fatalf("cookie: %q", rec.Header().Get("Set-Cookie"))
+	}
+}
+
+func TestAuthAllowsSession(t *testing.T) {
+	srv := newServerWithAuth(t, &fakeCatalog{})
+	req := httptest.NewRequest(http.MethodGet, "/movies", nil)
+	req.AddCookie(&http.Cookie{Name: "prassisti_session", Value: "tok"})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d", rec.Code)
 	}
 }

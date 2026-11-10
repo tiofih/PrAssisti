@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/tiofih/PrAssisti/internal/auth"
 	"github.com/tiofih/PrAssisti/internal/catalog"
 	"github.com/tiofih/PrAssisti/internal/i18n"
 	"github.com/tiofih/PrAssisti/internal/tmdb"
@@ -29,6 +30,13 @@ type Catalog interface {
 	MoveQueueItem(ctx context.Context, userID, movieID int64, dir int) error
 }
 
+type Authenticator interface {
+	Authenticate(ctx context.Context, username, password string) (int64, error)
+	CreateSession(ctx context.Context, userID int64) (string, error)
+	UserForSession(ctx context.Context, token string) (int64, error)
+	DeleteSession(ctx context.Context, token string) error
+}
+
 type Searcher interface {
 	Search(ctx context.Context, query string, year int) ([]tmdb.Movie, error)
 	Get(ctx context.Context, id int64) (tmdb.Movie, error)
@@ -44,8 +52,16 @@ type Server struct {
 	defaultLocale string
 	userID        int64
 	posterDir     string
+	auth          Authenticator
+	cookieSecure  bool
 	tpl           *template.Template
 }
+
+const sessionCookie = "prassisti_session"
+
+type ctxKey int
+
+const userIDKey ctxKey = 1
 
 type pageData struct {
 	T        func(string) string
@@ -63,33 +79,113 @@ type pageData struct {
 	Statuses []string
 }
 
-func New(cat Catalog, search Searcher, bundle *i18n.Bundle, defaultLocale string, userID int64, posterDir string) (*Server, error) {
+func New(cat Catalog, search Searcher, bundle *i18n.Bundle, defaultLocale string, userID int64, posterDir string, authStore Authenticator, cookieSecure bool) (*Server, error) {
 	tpl, err := template.ParseFS(templateFS, "templates/*.html")
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cat: cat, search: search, bundle: bundle, defaultLocale: defaultLocale, userID: userID, posterDir: posterDir, tpl: tpl}, nil
+	return &Server{cat: cat, search: search, bundle: bundle, defaultLocale: defaultLocale, userID: userID, posterDir: posterDir, auth: authStore, cookieSecure: cookieSecure, tpl: tpl}, nil
 }
 
 func (s *Server) Routes() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /", s.home)
-	mux.HandleFunc("GET /movies", s.movies)
-	mux.HandleFunc("GET /movies/new", s.newMovieForm)
-	mux.HandleFunc("POST /movies", s.createMovie)
-	mux.HandleFunc("GET /movies/{id}", s.movie)
-	mux.HandleFunc("GET /movies/{id}/edit", s.editMovieForm)
-	mux.HandleFunc("POST /movies/{id}", s.updateMovie)
-	mux.HandleFunc("POST /movies/{id}/delete", s.deleteMovie)
-	mux.HandleFunc("POST /movies/{id}/state", s.updateState)
-	mux.HandleFunc("GET /queue", s.queue)
-	mux.HandleFunc("POST /movies/{id}/queue", s.addToQueue)
-	mux.HandleFunc("POST /queue/{id}/remove", s.removeFromQueue)
-	mux.HandleFunc("POST /queue/{id}/move", s.moveQueue)
+	app := http.NewServeMux()
+	app.HandleFunc("GET /", s.home)
+	app.HandleFunc("GET /movies", s.movies)
+	app.HandleFunc("GET /movies/new", s.newMovieForm)
+	app.HandleFunc("POST /movies", s.createMovie)
+	app.HandleFunc("GET /movies/{id}", s.movie)
+	app.HandleFunc("GET /movies/{id}/edit", s.editMovieForm)
+	app.HandleFunc("POST /movies/{id}", s.updateMovie)
+	app.HandleFunc("POST /movies/{id}/delete", s.deleteMovie)
+	app.HandleFunc("POST /movies/{id}/state", s.updateState)
+	app.HandleFunc("GET /queue", s.queue)
+	app.HandleFunc("POST /movies/{id}/queue", s.addToQueue)
+	app.HandleFunc("POST /queue/{id}/remove", s.removeFromQueue)
+	app.HandleFunc("POST /queue/{id}/move", s.moveQueue)
+
+	root := http.NewServeMux()
+	root.HandleFunc("GET /login", s.loginForm)
+	root.HandleFunc("POST /login", s.login)
+	root.HandleFunc("POST /logout", s.logout)
 	if s.posterDir != "" {
-		mux.Handle("GET /posters/", http.StripPrefix("/posters/", http.FileServer(http.Dir(s.posterDir))))
+		root.Handle("GET /posters/", http.StripPrefix("/posters/", http.FileServer(http.Dir(s.posterDir))))
 	}
-	return mux
+	root.Handle("/", s.requireAuth(app))
+	return root
+}
+
+func (s *Server) requireAuth(next http.Handler) http.Handler {
+	if s.auth == nil {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if c, err := r.Cookie(sessionCookie); err == nil {
+			if uid, err := s.auth.UserForSession(r.Context(), c.Value); err == nil {
+				next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userIDKey, uid)))
+				return
+			}
+		}
+		if r.Method == http.MethodGet {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		http.Error(w, "não autenticado", http.StatusUnauthorized)
+	})
+}
+
+func (s *Server) loginForm(w http.ResponseWriter, r *http.Request) {
+	locale := s.locale(r)
+	s.render(w, "login", pageData{T: s.bundle.Func(locale), Locale: locale})
+}
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	locale := s.locale(r)
+	if s.auth == nil {
+		http.Redirect(w, r, "/movies", http.StatusSeeOther)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "formulário inválido", http.StatusBadRequest)
+		return
+	}
+	uid, err := s.auth.Authenticate(r.Context(), r.FormValue("username"), r.FormValue("password"))
+	if err != nil {
+		w.WriteHeader(http.StatusUnauthorized)
+		s.render(w, "login", pageData{T: s.bundle.Func(locale), Locale: locale, Error: "credenciais inválidas"})
+		return
+	}
+	token, err := s.auth.CreateSession(r.Context(), uid)
+	if err != nil {
+		http.Error(w, "erro ao criar sessão", http.StatusInternalServerError)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   s.cookieSecure,
+		MaxAge:   int(auth.SessionDuration.Seconds()),
+	})
+	http.Redirect(w, r, "/movies", http.StatusSeeOther)
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	if s.auth != nil {
+		if c, err := r.Cookie(sessionCookie); err == nil {
+			_ = s.auth.DeleteSession(r.Context(), c.Value)
+		}
+	}
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1})
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+func (s *Server) userIDFor(r *http.Request) int64 {
+	if uid, ok := r.Context().Value(userIDKey).(int64); ok {
+		return uid
+	}
+	return s.userID
 }
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {
@@ -99,7 +195,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 	locale := s.locale(r)
 	filter := catalog.FilterFromValues(r.URL.Query())
-	movies, err := s.cat.List(r.Context(), locale, s.userID, filter)
+	movies, err := s.cat.List(r.Context(), locale, s.userIDFor(r), filter)
 	if err != nil {
 		slog.Error("list movies", "error", err)
 		http.Error(w, "erro ao listar filmes", http.StatusBadGateway)
@@ -111,7 +207,7 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "movies", pageData{
 		T:      s.bundle.Func(locale),
 		Locale: locale,
-		UserID: s.userID,
+		UserID: s.userIDFor(r),
 		Movies: movies,
 		Filter: filter.Normalize(),
 	})
@@ -132,7 +228,7 @@ func (s *Server) newMovieForm(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "new", pageData{
 		T:       s.bundle.Func(locale),
 		Locale:  locale,
-		UserID:  s.userID,
+		UserID:  s.userIDFor(r),
 		Results: results,
 		Query:   query,
 	})
@@ -141,7 +237,7 @@ func (s *Server) newMovieForm(w http.ResponseWriter, r *http.Request) {
 func (s *Server) createMovie(w http.ResponseWriter, r *http.Request) {
 	locale := s.locale(r)
 	if err := r.ParseForm(); err != nil {
-		s.renderFormError(w, "new", locale, catalog.MovieInput{}, err.Error())
+		s.renderFormError(w, r, "new", locale, catalog.MovieInput{}, err.Error())
 		return
 	}
 
@@ -149,15 +245,15 @@ func (s *Server) createMovie(w http.ResponseWriter, r *http.Request) {
 	if tmdbID, _ := strconv.ParseInt(r.FormValue("tmdb_id"), 10, 64); tmdbID > 0 && s.search != nil {
 		movie, err := s.search.Get(r.Context(), tmdbID)
 		if err != nil {
-			s.renderFormError(w, "new", locale, in, err.Error())
+			s.renderFormError(w, r, "new", locale, in, err.Error())
 			return
 		}
 		in = inputFromTMDB(movie)
 	}
 
-	id, err := s.cat.Create(r.Context(), s.userID, in)
+	id, err := s.cat.Create(r.Context(), s.userIDFor(r), in)
 	if err != nil {
-		s.renderFormError(w, "new", locale, in, err.Error())
+		s.renderFormError(w, r, "new", locale, in, err.Error())
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/movies/%d", id), http.StatusSeeOther)
@@ -170,7 +266,7 @@ func (s *Server) editMovieForm(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	movie, err := s.cat.Get(r.Context(), locale, s.userID, id)
+	movie, err := s.cat.Get(r.Context(), locale, s.userIDFor(r), id)
 	if errors.Is(err, catalog.ErrNotFound) {
 		http.NotFound(w, r)
 		return
@@ -183,7 +279,7 @@ func (s *Server) editMovieForm(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "edit", pageData{
 		T:      s.bundle.Func(locale),
 		Locale: locale,
-		UserID: s.userID,
+		UserID: s.userIDFor(r),
 		Movie:  movie,
 		Form: catalog.MovieInput{
 			Title:    movie.Title,
@@ -249,7 +345,7 @@ func (s *Server) updateState(w http.ResponseWriter, r *http.Request) {
 		Review:  r.FormValue("review"),
 		Spoiler: r.FormValue("spoiler") == "on",
 	}
-	if err := s.cat.SetUserState(r.Context(), s.userID, id, state); err != nil {
+	if err := s.cat.SetUserState(r.Context(), s.userIDFor(r), id, state); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -258,7 +354,7 @@ func (s *Server) updateState(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) queue(w http.ResponseWriter, r *http.Request) {
 	locale := s.locale(r)
-	current, backup, err := s.cat.ListQueue(r.Context(), s.userID)
+	current, backup, err := s.cat.ListQueue(r.Context(), s.userIDFor(r))
 	if err != nil {
 		slog.Error("list queue", "error", err)
 		http.Error(w, "erro ao carregar a fila", http.StatusBadGateway)
@@ -273,7 +369,7 @@ func (s *Server) queue(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "queue", pageData{
 		T:       s.bundle.Func(locale),
 		Locale:  locale,
-		UserID:  s.userID,
+		UserID:  s.userIDFor(r),
 		Current: current,
 		Backup:  backup,
 	})
@@ -294,7 +390,7 @@ func (s *Server) addToQueue(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "tipo de fila inválido", http.StatusBadRequest)
 		return
 	}
-	if err := s.cat.AddToQueue(r.Context(), s.userID, id, kind); err != nil {
+	if err := s.cat.AddToQueue(r.Context(), s.userIDFor(r), id, kind); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -307,7 +403,7 @@ func (s *Server) removeFromQueue(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if err := s.cat.RemoveFromQueue(r.Context(), s.userID, id); err != nil {
+	if err := s.cat.RemoveFromQueue(r.Context(), s.userIDFor(r), id); err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
@@ -328,7 +424,7 @@ func (s *Server) moveQueue(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("dir") == "up" {
 		dir = -1
 	}
-	if err := s.cat.MoveQueueItem(r.Context(), s.userID, id, dir); err != nil {
+	if err := s.cat.MoveQueueItem(r.Context(), s.userIDFor(r), id, dir); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -342,7 +438,7 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	movie, err := s.cat.Get(r.Context(), locale, s.userID, id)
+	movie, err := s.cat.Get(r.Context(), locale, s.userIDFor(r), id)
 	if errors.Is(err, catalog.ErrNotFound) {
 		http.NotFound(w, r)
 		return
@@ -356,7 +452,7 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "movie", pageData{
 		T:        s.bundle.Func(locale),
 		Locale:   locale,
-		UserID:   s.userID,
+		UserID:   s.userIDFor(r),
 		Movie:    movie,
 		Statuses: catalog.Statuses(),
 	})
@@ -417,12 +513,12 @@ func inputFromTMDB(m tmdb.Movie) catalog.MovieInput {
 	}
 }
 
-func (s *Server) renderFormError(w http.ResponseWriter, name, locale string, form catalog.MovieInput, msg string) {
+func (s *Server) renderFormError(w http.ResponseWriter, r *http.Request, name, locale string, form catalog.MovieInput, msg string) {
 	w.WriteHeader(http.StatusUnprocessableEntity)
 	s.render(w, name, pageData{
 		T:      s.bundle.Func(locale),
 		Locale: locale,
-		UserID: s.userID,
+		UserID: s.userIDFor(r),
 		Form:   form,
 		Error:  msg,
 	})

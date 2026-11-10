@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -10,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tiofih/PrAssisti/internal/auth"
 	"github.com/tiofih/PrAssisti/internal/catalog"
 	"github.com/tiofih/PrAssisti/internal/config"
 	"github.com/tiofih/PrAssisti/internal/db"
@@ -47,9 +50,25 @@ func run() error {
 	}
 
 	store := catalog.NewStore(pool)
-	userID, err := store.EnsureUser(ctx, cfg.DefaultUser)
+	userID, err := store.EnsureUser(ctx, cfg.AdminUser)
 	if err != nil {
 		return err
+	}
+
+	authStore := auth.NewStore(pool)
+	hasPassword, err := authStore.HasPassword(ctx, cfg.AdminUser)
+	if err != nil {
+		return err
+	}
+	if !hasPassword {
+		password := cfg.AdminPassword
+		if password == "" {
+			password = randomPassword()
+			slog.Warn("senha inicial gerada", "usuario", cfg.AdminUser, "senha", password)
+		}
+		if _, err := authStore.EnsureUser(ctx, cfg.AdminUser, password, true); err != nil {
+			return err
+		}
 	}
 
 	var searcher web.Searcher
@@ -57,7 +76,7 @@ func run() error {
 		searcher = tmdb.New(cfg.TMDBAPIKey)
 	}
 
-	srv, err := web.New(store, searcher, bundle, cfg.DefaultLocale, userID, cfg.PosterDir)
+	srv, err := web.New(store, searcher, bundle, cfg.DefaultLocale, userID, cfg.PosterDir, authStore, cfg.CookieSecure)
 	if err != nil {
 		return err
 	}
@@ -85,4 +104,12 @@ func run() error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return httpServer.Shutdown(shutdownCtx)
+}
+
+func randomPassword() string {
+	buf := make([]byte, 12)
+	if _, err := rand.Read(buf); err != nil {
+		return "troque-esta-senha"
+	}
+	return hex.EncodeToString(buf)
 }

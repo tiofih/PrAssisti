@@ -22,7 +22,7 @@
   </style>
 </head>
 <body>
-  <header><a href="/movies">{{call .T "app.title"}}</a> · <a href="/movies">{{call .T "nav.movies"}}</a> · <a href="/queue">{{call .T "nav.queue"}}</a></header>
+  <header><a href="/movies">{{call .T "app.title"}}</a> · <a href="/movies">{{call .T "nav.movies"}}</a> · <a href="/queue">{{call .T "nav.queue"}}</a> · <form method="post" action="/logout" style="display:inline"><button type="submit">{{call .T "nav.logout"}}</button></form></header>
   <main>
     <section>
       <h2>{{call .T "queue.current"}}</h2>

@@ -9,6 +9,9 @@ type Config struct {
 	DefaultLocale string
 	DefaultUser   string
 	PosterDir     string
+	AdminUser     string
+	AdminPassword string
+	CookieSecure  bool
 }
 
 func Load() Config {
@@ -19,6 +22,9 @@ func Load() Config {
 		DefaultLocale: getenv("DEFAULT_LOCALE", "pt-BR"),
 		DefaultUser:   getenv("DEFAULT_USER", "tiofih"),
 		PosterDir:     os.Getenv("POSTER_DIR"),
+		AdminUser:     getenv("ADMIN_USER", getenv("DEFAULT_USER", "tiofih")),
+		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
+		CookieSecure:  os.Getenv("COOKIE_SECURE") == "1" || os.Getenv("COOKIE_SECURE") == "true",
 	}
 }
 
