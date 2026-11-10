@@ -41,6 +41,26 @@ O serviço `app` roda como **uid 10000** (dono do vault) para ler
 `Projetos/assets/posters` (diretório `770 10000:10000`); sem isso o
 `FileServer` devolve 403.
 
+## CI/CD
+
+Pipeline em `.github/workflows/ci-cd.yml`:
+
+- **PR e push**: `gofmt`, `go vet`, testes unitários e de integração (Postgres 16 como service) e `golangci-lint`.
+- **push na main** (após test+lint): SSH na VPS e executa `/usr/local/bin/prassisti-deploy`,
+  que faz `git reset --hard origin/main`, `docker compose up -d --build` e healthcheck em `/login`.
+
+Secrets do repositório (Settings → Secrets and variables → Actions):
+
+| Secret | Valor |
+|---|---|
+| `VPS_HOST` | `72.61.27.39` |
+| `VPS_USER` | `root` |
+| `VPS_SSH_KEY` | conteúdo de `/root/.ssh/prassisti_deploy` (chave dedicada, com forced command) |
+| `VPS_PORT` | `22` (opcional) |
+
+> A chave de deploy usa `command=` no `authorized_keys`: mesmo que vaze, só executa o script de deploy.
+> Atenção: o deploy faz `git reset --hard origin/main` na VPS — mudanças locais em arquivos versionados são descartadas.
+
 ## Backup
 
 ```bash
