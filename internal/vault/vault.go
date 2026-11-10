@@ -36,10 +36,21 @@ func Hash(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Load percorre <root>/Filmes em busca de notas .md.
+// Load percorre <root>/Filmes em busca de notas .md. A seção do Filmes.md,
+// quando existir, define o tipo do filme (a nota manda o conteúdo; o índice
+// manda a classificação).
 func Load(root string) ([]Film, error) {
 	notesDir := filepath.Join(root, "Filmes")
 	var films []Film
+
+	sectionByTitle := map[string]string{}
+	if data, err := os.ReadFile(filepath.Join(root, "Filmes.md")); err == nil {
+		for _, e := range ParseIndex(data) {
+			if e.Section != "" {
+				sectionByTitle[normKey(e.Title)] = e.Section
+			}
+		}
+	}
 
 	err := filepath.WalkDir(notesDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -64,6 +75,9 @@ func Load(root string) ([]Film, error) {
 		if err != nil {
 			return fmt.Errorf("nota %s: %w", rel, err)
 		}
+		if section, ok := sectionByTitle[normKey(film.Title)]; ok {
+			film.Type = KindForSection(section)
+		}
 		films = append(films, film)
 		return nil
 	})
@@ -84,7 +98,7 @@ func ParseNote(rel string, data []byte) (Film, error) {
 	film := Film{
 		Path:        rel,
 		Title:       note.Title,
-		Year:        note.Year(),
+		Year:        0,
 		Poster:      note.Poster,
 		Synopsis:    note.Synopsis,
 		SourceLabel: note.SourceLabel,
@@ -99,16 +113,18 @@ func ParseNote(rel string, data []byte) (Film, error) {
 	if film.Title == "" {
 		film.Title = base
 	}
+	// Precedência: ano no heading > ano no filename > frontmatter.
 	if m := yearSuffixRe.FindStringSubmatch(film.Title); m != nil {
 		film.Title = strings.TrimSpace(m[1])
-		if film.Year == 0 {
-			film.Year, _ = strconv.Atoi(m[2])
-		}
+		film.Year, _ = strconv.Atoi(m[2])
 	}
 	if film.Year == 0 {
 		if m := yearSuffixRe.FindStringSubmatch(base); m != nil {
 			film.Year, _ = strconv.Atoi(m[2])
 		}
+	}
+	if film.Year == 0 {
+		film.Year = note.Year()
 	}
 	if film.Type == "" {
 		film.Type = "filmes"

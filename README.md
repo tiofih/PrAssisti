@@ -61,7 +61,14 @@ internal/web        rotas, handlers e templates
 go run ./cmd/vaultsync --vault /opt/data/sync/Filmes
 # aplica
 go run ./cmd/vaultsync --vault /opt/data/sync/Filmes --apply
+
+# exporta o índice Filmes.md a partir do banco (seções gerenciadas)
+go run ./cmd/vaultsync --vault /opt/data/sync/Filmes --index --apply
 ```
+
+- A classificação das notas vem da **seção do `Filmes.md`** (Filmes, Animações, Filmes de Natal, Barbie, Séries, Animes).
+- Entradas do índice sem nota no banco (**órfãs**) são preservadas.
+- Ordenação alfabética acento-insensível, com `✅` para assistidos.
 
 Regra 3-way por hash (arquivo × banco × base sincronizada):
 

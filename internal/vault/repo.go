@@ -204,3 +204,40 @@ func nullIfZero(n int) any {
 	}
 	return n
 }
+
+// ListIndex devolve as entradas do índice (Filmes.md) a partir do banco.
+func (r *Repository) ListIndex(ctx context.Context, userID int64) ([]IndexEntry, error) {
+	rows, err := r.pool.Query(ctx, `
+SELECT COALESCE(mt.title, m.original_title) AS title,
+       COALESCE(m.release_year, 0) AS release_year,
+       COALESCE(m.kind, 'filmes') AS kind,
+       COALESCE(um.status, '') AS status
+FROM movies m
+LEFT JOIN movie_titles mt ON mt.movie_id = m.id AND mt.locale = 'pt-BR'
+LEFT JOIN user_movies um ON um.movie_id = m.id AND um.user_id = $1
+ORDER BY title`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list index: %w", err)
+	}
+	defer rows.Close()
+
+	var entries []IndexEntry
+	for rows.Next() {
+		var (
+			title  string
+			year   int
+			kind   string
+			status string
+		)
+		if err := rows.Scan(&title, &year, &kind, &status); err != nil {
+			return nil, err
+		}
+		entries = append(entries, IndexEntry{
+			Title:   title,
+			Year:    year,
+			Section: SectionForKind(kind),
+			Watched: status == "watched",
+		})
+	}
+	return entries, rows.Err()
+}

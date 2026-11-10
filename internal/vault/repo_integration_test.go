@@ -118,3 +118,55 @@ func TestRepositoryImportAndExport(t *testing.T) {
 		t.Fatalf("pós-sync Decide() = %s (%s), want noop", got.Action, got.Reason)
 	}
 }
+
+func TestRepositoryListIndex(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, sync_files RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+
+	repo := NewRepository(pool)
+	userID, _ := repo.EnsureUser(ctx, "index")
+	if _, err := repo.UpsertFromFilm(ctx, userID, Film{
+		Path: "Filmes/Nimona.md", Title: "Nimona", Year: 2023, Type: "animacoes", Assisted: true, Hash: "h1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.UpsertFromFilm(ctx, userID, Film{
+		Path: "Filmes/Bacurau (2019).md", Title: "Bacurau", Year: 2019, Type: "filmes", Hash: "h2",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	entries, err := repo.ListIndex(ctx, userID)
+	if err != nil {
+		t.Fatalf("ListIndex: %v", err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("len = %d, want 2 (%+v)", len(entries), entries)
+	}
+	byTitle := map[string]IndexEntry{}
+	for _, e := range entries {
+		byTitle[e.Title] = e
+	}
+	if !byTitle["Nimona"].Watched || byTitle["Nimona"].Section != "Animações" {
+		t.Fatalf("Nimona = %+v", byTitle["Nimona"])
+	}
+	if byTitle["Bacurau"].Watched || byTitle["Bacurau"].Section != "Filmes" {
+		t.Fatalf("Bacurau = %+v", byTitle["Bacurau"])
+	}
+}

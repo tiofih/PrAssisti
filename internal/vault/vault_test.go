@@ -81,6 +81,25 @@ func TestLoadAndParseNote(t *testing.T) {
 	}
 }
 
+func TestParseNotePrefersHeadingYearOverFrontmatter(t *testing.T) {
+	film, err := ParseNote("Filmes/The Batman (2022).md", []byte(`---
+tipo: filmes
+ano: "2014"
+assistido: true
+---
+
+# The Batman (2022)
+
+![poster](x.jpg)
+`))
+	if err != nil {
+		t.Fatalf("ParseNote() error = %v", err)
+	}
+	if film.Title != "The Batman" || film.Year != 2022 {
+		t.Fatalf("film = %+v (ano deve vir do heading)", film)
+	}
+}
+
 func TestParseNoteYearFromFilename(t *testing.T) {
 	film, err := ParseNote("Filmes/Macunaíma (1969).md", []byte(`---
 poster: "x.jpg"
@@ -96,5 +115,38 @@ assistido: false
 	}
 	if film.Title != "Macunaíma" || film.Year != 1969 {
 		t.Fatalf("film = %+v", film)
+	}
+}
+
+func TestLoadUsesIndexSection(t *testing.T) {
+	root := t.TempDir()
+	notes := filepath.Join(root, "Filmes")
+	if err := os.MkdirAll(notes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	note := `---
+tipo: filmes
+poster: "x.jpg"
+assistido: false
+---
+
+# O Grinch (2000)
+
+![poster](x.jpg)
+`
+	if err := os.WriteFile(filepath.Join(notes, "O Grinch (2000).md"), []byte(note), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	index := "## Filmes\nBacurau (2019)\n\n## Filmes de Natal\nO Grinch (2000)\n"
+	if err := os.WriteFile(filepath.Join(root, "Filmes.md"), []byte(index), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	films, err := Load(root)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if len(films) != 1 || films[0].Type != "natal" {
+		t.Fatalf("tipo deveria vir do índice (natal): %+v", films)
 	}
 }

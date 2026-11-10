@@ -25,6 +25,7 @@ func run() error {
 	root := flag.String("vault", envOr("VAULT_ROOT", "/opt/data/sync/Filmes"), "raiz do vault Obsidian")
 	user := flag.String("user", "tiofih", "usuário dono do catálogo")
 	apply := flag.Bool("apply", false, "aplica as mudanças (padrão: dry-run)")
+	exportIndex := flag.Bool("index", false, "exporta o Filmes.md a partir do banco")
 	flag.Parse()
 
 	ctx := context.Background()
@@ -126,6 +127,31 @@ func run() error {
 			}
 		case vault.ActionConflict:
 			conflicts = append(conflicts, path)
+		}
+	}
+
+	if *exportIndex {
+		entries, err := repo.ListIndex(ctx, userID)
+		if err != nil {
+			return err
+		}
+		indexPath := filepath.Join(*root, "Filmes.md")
+		existing, err := os.ReadFile(indexPath)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		data, changed := vault.RenderIndex(existing, entries)
+		sections := map[string]int{}
+		for _, e := range entries {
+			sections[e.Section]++
+		}
+		fmt.Printf("\níndice: %d entradas (Filmes=%d, Animações=%d), mudou=%v\n",
+			len(entries), sections["Filmes"], sections["Animações"], changed)
+		if changed && *apply {
+			if err := vault.WriteIndexFile(indexPath, data); err != nil {
+				return err
+			}
+			fmt.Println("índice atualizado:", indexPath)
 		}
 	}
 
