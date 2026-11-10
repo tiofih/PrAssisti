@@ -41,6 +41,25 @@ internal/tmdb       cliente TMDB (language=pt-BR)
 internal/web        rotas, handlers e templates
 ```
 
+## Sync com o vault
+
+```bash
+# dry-run (não grava nada)
+go run ./cmd/vaultsync --vault /opt/data/sync/Filmes
+# aplica
+go run ./cmd/vaultsync --vault /opt/data/sync/Filmes --apply
+```
+
+Regra 3-way por hash (arquivo × banco × base sincronizada):
+
+| Ação | Quando |
+|---|---|
+| `create` | nota nova, sem registro no banco |
+| `update-db` | nota mudou depois do último sync |
+| `export-file` | banco mudou (ou nota ausente): reescreve a nota |
+| `conflict` | mudou nos dois lados ou sem base: não sobrescreve, só reporta |
+| `noop` | hash igual |
+
 ## Próximos passos
 
 1. CRUD de filmes + filtros reais no Postgres

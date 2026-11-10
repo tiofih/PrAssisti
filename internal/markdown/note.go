@@ -11,7 +11,7 @@ import (
 
 var (
 	posterRe = regexp.MustCompile(`!\[[^\]]*\]\(([^)]+)\)`)
-	sourceRe = regexp.MustCompile(`Fonte:\s*\[([^\]]+)\]\(([^)]+)\)`)
+	sourceRe = regexp.MustCompile(`Fonte:\s*\[([^\]]+)\]\((.+)\)$`)
 )
 
 // Note representa uma nota de filme do vault.
