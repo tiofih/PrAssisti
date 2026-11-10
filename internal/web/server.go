@@ -33,7 +33,9 @@ type Catalog interface {
 	SetUserState(ctx context.Context, userID, movieID int64, st catalog.UserState) error
 	ListQueue(ctx context.Context, userID int64) ([]catalog.QueueItem, []catalog.QueueItem, error)
 	AddToQueue(ctx context.Context, userID, movieID int64, kind string) error
-	RemoveFromQueue(ctx context.Context, userID, movieID int64) error
+	RemoveFromQueue(ctx context.Context, userID, movieID int64) (string, int, error)
+	AddToQueueAt(ctx context.Context, userID, movieID int64, kind string, position int) error
+	SetQueueOrder(ctx context.Context, userID int64, kind string, ids []int64) error
 	MoveQueueItem(ctx context.Context, userID, movieID int64, dir int) error
 	Stats(ctx context.Context, userID int64) (catalog.Stats, error)
 }
@@ -127,6 +129,7 @@ type pageData struct {
 	Flash     string
 	FlashUndo int64
 	FlashKind string
+	FlashPos  int
 }
 
 func New(cat Catalog, search Searcher, bundle *i18n.Bundle, defaultLocale string, userID int64, posterDir string, authStore Authenticator, cookieSecure bool) (*Server, error) {
@@ -175,6 +178,8 @@ func (s *Server) Routes() http.Handler {
 	app.HandleFunc("POST /movies/{id}/queue", s.addToQueue)
 	app.HandleFunc("POST /queue/{id}/remove", s.removeFromQueue)
 	app.HandleFunc("POST /queue/{id}/move", s.moveQueue)
+	app.HandleFunc("POST /queue/{id}/restore", s.restoreQueueItem)
+	app.HandleFunc("POST /queue/reorder", s.reorderQueue)
 	app.HandleFunc("GET /stats", s.stats)
 
 	root := http.NewServeMux()
@@ -625,7 +630,7 @@ func (s *Server) queue(w http.ResponseWriter, r *http.Request) {
 	for i := range backup {
 		backup[i].Poster = posterURL(backup[i].Poster)
 	}
-	flash, undo, kind := s.flashFromQuery(locale, r)
+	flash, undo, kind, position := s.flashFromQuery(locale, r)
 	s.render(w, "queue", pageData{
 		T:         s.bundle.Func(locale),
 		Locale:    locale,
@@ -637,26 +642,30 @@ func (s *Server) queue(w http.ResponseWriter, r *http.Request) {
 		Flash:     flash,
 		FlashUndo: undo,
 		FlashKind: kind,
+		FlashPos:  position,
 	})
 }
 
 // flashFromQuery monta o toast a partir de ?flash=, e o undo quando existe.
-func (s *Server) flashFromQuery(locale string, r *http.Request) (string, int64, string) {
+func (s *Server) flashFromQuery(locale string, r *http.Request) (string, int64, string, int) {
 	q := r.URL.Query()
 	switch q.Get("flash") {
 	case "queued":
-		return s.bundle.T(locale, "flash.queued"), 0, ""
+		return s.bundle.T(locale, "flash.queued"), 0, "", 0
 	case "saved":
-		return s.bundle.T(locale, "flash.saved"), 0, ""
+		return s.bundle.T(locale, "flash.saved"), 0, "", 0
+	case "restored":
+		return s.bundle.T(locale, "flash.restored"), 0, "", 0
 	case "removed":
 		kind := q.Get("kind")
 		if !catalog.ValidQueueKind(kind) {
 			kind = catalog.QueueCurrent
 		}
 		id, _ := strconv.ParseInt(q.Get("undo"), 10, 64)
-		return s.bundle.T(locale, "flash.removed"), id, kind
+		pos, _ := strconv.Atoi(q.Get("pos"))
+		return s.bundle.T(locale, "flash.removed"), id, kind, pos
 	}
-	return "", 0, ""
+	return "", 0, "", 0
 }
 
 func (s *Server) addToQueue(w http.ResponseWriter, r *http.Request) {
@@ -691,12 +700,81 @@ func (s *Server) removeFromQueue(w http.ResponseWriter, r *http.Request) {
 	if !catalog.ValidQueueKind(kind) {
 		kind = catalog.QueueCurrent
 	}
-	if err := s.cat.RemoveFromQueue(r.Context(), s.userIDFor(r), id); err != nil {
+	removedKind, position, err := s.cat.RemoveFromQueue(r.Context(), s.userIDFor(r), id)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	// O desfazer reenfileira no fim: a posição original não é preservada.
-	http.Redirect(w, r, fmt.Sprintf("/queue?flash=removed&undo=%d&kind=%s", id, kind), http.StatusSeeOther)
+	if catalog.ValidQueueKind(removedKind) {
+		kind = removedKind
+	}
+	http.Redirect(w, r,
+		fmt.Sprintf("/queue?flash=removed&undo=%d&kind=%s&pos=%d", id, kind, position),
+		http.StatusSeeOther)
+}
+
+// restoreQueueItem desfaz a remoção devolvendo o filme à posição original.
+func (s *Server) restoreQueueItem(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, s.bundle.T(s.locale(r), "err.form"), http.StatusBadRequest)
+		return
+	}
+	kind := r.FormValue("kind")
+	if !catalog.ValidQueueKind(kind) {
+		kind = catalog.QueueCurrent
+	}
+	position, _ := strconv.Atoi(r.FormValue("pos"))
+	if err := s.cat.AddToQueueAt(r.Context(), s.userIDFor(r), id, kind, position); err != nil {
+		http.Error(w, s.errText(s.locale(r), err), http.StatusBadRequest)
+		return
+	}
+	http.Redirect(w, r, "/queue?flash=restored", http.StatusSeeOther)
+}
+
+// reorderQueue grava a ordem arrastada na tela. Recebe os ids na ordem final.
+func (s *Server) reorderQueue(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, s.bundle.T(s.locale(r), "err.form"), http.StatusBadRequest)
+		return
+	}
+	kind := r.FormValue("kind")
+	if !catalog.ValidQueueKind(kind) {
+		http.Error(w, s.bundle.T(s.locale(r), "err.queue_kind"), http.StatusBadRequest)
+		return
+	}
+	ids, err := parseIDs(r.FormValue("ids"))
+	if err != nil || len(ids) == 0 {
+		http.Error(w, s.bundle.T(s.locale(r), "err.queue_order"), http.StatusBadRequest)
+		return
+	}
+	if err := s.cat.SetQueueOrder(r.Context(), s.userIDFor(r), kind, ids); err != nil {
+		http.Error(w, s.errText(s.locale(r), err), http.StatusBadRequest)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// parseIDs lê "3,1,7" na ordem em que veio.
+func parseIDs(raw string) ([]int64, error) {
+	parts := strings.Split(raw, ",")
+	ids := make([]int64, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		id, err := strconv.ParseInt(p, 10, 64)
+		if err != nil || id <= 0 {
+			return nil, fmt.Errorf("id inválido: %q", p)
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
 }
 
 func (s *Server) moveQueue(w http.ResponseWriter, r *http.Request) {
@@ -738,7 +816,7 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	movie.Poster = posterURL(movie.Poster)
-	flash, undo, kind := s.flashFromQuery(locale, r)
+	flash, undo, kind, position := s.flashFromQuery(locale, r)
 	s.render(w, "movie", pageData{
 		T:         s.bundle.Func(locale),
 		Locale:    locale,
@@ -751,6 +829,7 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		Flash:     flash,
 		FlashUndo: undo,
 		FlashKind: kind,
+		FlashPos:  position,
 	})
 }
 

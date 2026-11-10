@@ -379,5 +379,20 @@
   },
   "state.edit": {
     "other": "Edit record"
+  },
+  "queue.saving": {
+    "other": "Saving…"
+  },
+  "queue.saved": {
+    "other": "Order saved"
+  },
+  "queue.save_failed": {
+    "other": "Could not save the order"
+  },
+  "flash.restored": {
+    "other": "Back in the queue, same spot."
+  },
+  "err.queue_order": {
+    "other": "Invalid order"
   }
 }
