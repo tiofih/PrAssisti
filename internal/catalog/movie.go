@@ -117,6 +117,7 @@ type Filter struct {
 	MinRating int
 	Director  string
 	Actor     string
+	Status    string
 	Sort      string
 	Limit     int
 	Offset    int
@@ -148,6 +149,9 @@ func (f Filter) Normalize() Filter {
 	if _, ok := sortSQL[f.Sort]; !ok {
 		f.Sort = "added"
 	}
+	if !validStatus(f.Status) {
+		f.Status = ""
+	}
 	return f
 }
 
@@ -178,7 +182,11 @@ func (f Filter) ListQuery(locale string, userID int64) (string, []any) {
 		add("%"+q+"%", "unaccent(COALESCE(mt.title, m.original_title)) ILIKE unaccent($%d)")
 	}
 	if f.Genre != "" {
-		add(f.Genre, "EXISTS (SELECT 1 FROM movie_genres mg JOIN genres g ON g.id = mg.genre_id WHERE mg.movie_id = m.id AND g.name = $%d)")
+		// case e acento insensíveis: "drama" encontra "Drama".
+		add("%"+f.Genre+"%", "EXISTS (SELECT 1 FROM movie_genres mg JOIN genres g ON g.id = mg.genre_id WHERE mg.movie_id = m.id AND unaccent(g.name) ILIKE unaccent($%d))")
+	}
+	if f.Status != "" {
+		add(f.Status, "COALESCE(um.status, '') = $%d")
 	}
 	if f.YearFrom > 0 {
 		add(f.YearFrom, "m.release_year >= $%d")
@@ -238,6 +246,7 @@ func FilterFromValues(v map[string][]string) Filter {
 		YearFrom:  atoi("year_from"),
 		YearTo:    atoi("year_to"),
 		MinRating: atoi("min_rating"),
+		Status:    get("status"),
 		Director:  get("director"),
 		Actor:     get("actor"),
 		Sort:      get("sort"),

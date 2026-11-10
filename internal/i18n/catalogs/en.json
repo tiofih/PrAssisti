@@ -349,5 +349,32 @@
   },
   "flash.undo": {
     "other": "Undo"
+  },
+  "filter.legend": {
+    "other": "Filters"
+  },
+  "filter.status": {
+    "other": "Status"
+  },
+  "filter.status_all": {
+    "other": "All"
+  },
+  "filter.sort": {
+    "other": "Sort by"
+  },
+  "filter.clear": {
+    "other": "Clear"
+  },
+  "sort.added": {
+    "other": "Recent"
+  },
+  "sort.rating": {
+    "other": "Top rated"
+  },
+  "sort.year": {
+    "other": "Newest"
+  },
+  "sort.title": {
+    "other": "Title A–Z"
   }
 }

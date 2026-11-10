@@ -63,6 +63,29 @@ func (s *Store) List(ctx context.Context, locale string, userID int64, f Filter)
 	return movies, nil
 }
 
+// Genres lista os gêneros cadastrados, em ordem alfabética. Alimenta o
+// autocomplete do filtro de gênero.
+func (s *Store) Genres(ctx context.Context) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT name FROM genres ORDER BY name`)
+	if err != nil {
+		return nil, fmt.Errorf("list genres: %w", err)
+	}
+	defer rows.Close()
+
+	var genres []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("scan genre: %w", err)
+		}
+		genres = append(genres, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate genres: %w", err)
+	}
+	return genres, nil
+}
+
 const getQuery = `
 SELECT` + movieColumns + `
 FROM movies m

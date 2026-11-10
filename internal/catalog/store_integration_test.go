@@ -233,3 +233,67 @@ func TestStoreStats(t *testing.T) {
 		t.Fatalf("top rated = %+v", st.TopRated)
 	}
 }
+
+func TestGenresAndFiltersAgainstPostgres(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'tester')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO movies (id, original_title, release_year) VALUES (1, 'Drama Um', 2002), (2, 'Drama Dois', 2010)`); err != nil {
+		t.Fatalf("insert movies: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO genres (id, name) VALUES (1, 'Drama'), (2, 'Animação')`); err != nil {
+		t.Fatalf("insert genres: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO movie_genres (movie_id, genre_id) VALUES (1, 1), (2, 1)`); err != nil {
+		t.Fatalf("insert movie_genres: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO user_movies (user_id, movie_id, status) VALUES (1, 1, 'watched')`); err != nil {
+		t.Fatalf("insert user_movie: %v", err)
+	}
+
+	store := NewStore(pool)
+
+	genres, err := store.Genres(ctx)
+	if err != nil {
+		t.Fatalf("Genres: %v", err)
+	}
+	if len(genres) != 2 || genres[0] != "Animação" || genres[1] != "Drama" {
+		t.Fatalf("Genres() = %v, want ordenado", genres)
+	}
+
+	// "drama" minúsculo encontra "Drama".
+	byGenre, err := store.List(ctx, "pt-BR", 1, Filter{Genre: "drama", Limit: 10})
+	if err != nil {
+		t.Fatalf("List por gênero: %v", err)
+	}
+	if len(byGenre) != 2 {
+		t.Fatalf("filtro de gênero devolveu %d filmes, want 2", len(byGenre))
+	}
+
+	watched, err := store.List(ctx, "pt-BR", 1, Filter{Status: "watched", Limit: 10})
+	if err != nil {
+		t.Fatalf("List por status: %v", err)
+	}
+	if len(watched) != 1 || watched[0].Title != "Drama Um" {
+		t.Fatalf("filtro de status = %+v", watched)
+	}
+}

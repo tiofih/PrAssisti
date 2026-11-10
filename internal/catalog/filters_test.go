@@ -74,3 +74,38 @@ func TestFilterFromValues(t *testing.T) {
 		t.Fatalf("unexpected filter: %+v", f)
 	}
 }
+
+func TestStatusFilter(t *testing.T) {
+	valid := Filter{Status: "watched", Limit: 10}.Normalize()
+	if valid.Status != "watched" {
+		t.Fatalf("status válido foi descartado: %q", valid.Status)
+	}
+	if junk := (Filter{Status: "whatever", Limit: 10}).Normalize(); junk.Status != "" {
+		t.Fatalf("status inválido deveria ser ignorado, veio %q", junk.Status)
+	}
+
+	query, args := Filter{Status: "watched", Limit: 10}.ListQuery("pt-BR", 1)
+	if !strings.Contains(query, "COALESCE(um.status, '') = $3") {
+		t.Fatalf("query sem condição de status:\n%s", query)
+	}
+	if args[2] != "watched" {
+		t.Fatalf("arg do status = %v, want watched", args[2])
+	}
+}
+
+func TestGenreFilterIsCaseAndAccentInsensitive(t *testing.T) {
+	query, args := Filter{Genre: "drama", Limit: 10}.ListQuery("pt-BR", 1)
+	if !strings.Contains(query, "unaccent(g.name) ILIKE unaccent($3)") {
+		t.Fatalf("gênero deveria comparar sem caixa/acento:\n%s", query)
+	}
+	if args[2] != "%drama%" {
+		t.Fatalf("arg do gênero = %v, want %%drama%%", args[2])
+	}
+}
+
+func TestFilterFromValuesReadsStatus(t *testing.T) {
+	f := FilterFromValues(map[string][]string{"status": {"watched"}})
+	if f.Status != "watched" {
+		t.Fatalf("status = %q, want watched", f.Status)
+	}
+}
