@@ -8,6 +8,7 @@ type Config struct {
 	TMDBAPIKey    string
 	DefaultLocale string
 	DefaultUser   string
+	PosterDir     string
 }
 
 func Load() Config {
@@ -17,6 +18,7 @@ func Load() Config {
 		TMDBAPIKey:    os.Getenv("TMDB_API_KEY"),
 		DefaultLocale: getenv("DEFAULT_LOCALE", "pt-BR"),
 		DefaultUser:   getenv("DEFAULT_USER", "tiofih"),
+		PosterDir:     os.Getenv("POSTER_DIR"),
 	}
 }
 

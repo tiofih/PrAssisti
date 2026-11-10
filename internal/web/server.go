@@ -39,6 +39,7 @@ type Server struct {
 	bundle        *i18n.Bundle
 	defaultLocale string
 	userID        int64
+	posterDir     string
 	tpl           *template.Template
 }
 
@@ -56,12 +57,12 @@ type pageData struct {
 	Statuses []string
 }
 
-func New(cat Catalog, search Searcher, bundle *i18n.Bundle, defaultLocale string, userID int64) (*Server, error) {
+func New(cat Catalog, search Searcher, bundle *i18n.Bundle, defaultLocale string, userID int64, posterDir string) (*Server, error) {
 	tpl, err := template.ParseFS(templateFS, "templates/*.html")
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cat: cat, search: search, bundle: bundle, defaultLocale: defaultLocale, userID: userID, tpl: tpl}, nil
+	return &Server{cat: cat, search: search, bundle: bundle, defaultLocale: defaultLocale, userID: userID, posterDir: posterDir, tpl: tpl}, nil
 }
 
 func (s *Server) Routes() http.Handler {
@@ -75,6 +76,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /movies/{id}", s.updateMovie)
 	mux.HandleFunc("POST /movies/{id}/delete", s.deleteMovie)
 	mux.HandleFunc("POST /movies/{id}/state", s.updateState)
+	if s.posterDir != "" {
+		mux.Handle("GET /posters/", http.StripPrefix("/posters/", http.FileServer(http.Dir(s.posterDir))))
+	}
 	return mux
 }
 
@@ -90,6 +94,9 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 		slog.Error("list movies", "error", err)
 		http.Error(w, "erro ao listar filmes", http.StatusBadGateway)
 		return
+	}
+	for i := range movies {
+		movies[i].Poster = posterURL(movies[i].Poster)
 	}
 	s.render(w, "movies", pageData{
 		T:      s.bundle.Func(locale),
@@ -256,6 +263,7 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "erro ao carregar filme", http.StatusBadGateway)
 		return
 	}
+	movie.Poster = posterURL(movie.Poster)
 	s.render(w, "movie", pageData{
 		T:        s.bundle.Func(locale),
 		Locale:   locale,
@@ -263,6 +271,22 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		Movie:    movie,
 		Statuses: catalog.Statuses(),
 	})
+}
+
+// posterURL converte o caminho do vault para a rota /posters quando necessário.
+func posterURL(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return ""
+	}
+	if strings.HasPrefix(p, "http://") || strings.HasPrefix(p, "https://") || strings.HasPrefix(p, "/") {
+		return p
+	}
+	const prefix = "Projetos/assets/posters/"
+	if strings.HasPrefix(p, prefix) {
+		return "/posters/" + strings.TrimPrefix(p, prefix)
+	}
+	return p
 }
 
 func (s *Server) inputFromForm(r *http.Request) catalog.MovieInput {

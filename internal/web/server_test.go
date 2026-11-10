@@ -57,7 +57,7 @@ func newServer(t *testing.T, cat Catalog) *Server {
 	if err != nil {
 		t.Fatalf("i18n.New() error = %v", err)
 	}
-	srv, err := New(cat, nil, bundle, "pt-BR", 1)
+	srv, err := New(cat, nil, bundle, "pt-BR", 1, "")
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}

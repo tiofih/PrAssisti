@@ -17,9 +17,15 @@ formato de dados e sync bidirecional com o vault Obsidian.
 
 ```bash
 cp .env.example .env
+docker compose up -d          # db + app (8080) + sync (watcher)
+# ou só o banco e o server local:
 docker compose up -d db
 go run ./cmd/server
 ```
+
+O serviço `sync` roda `vaultsync --watch --index` com o vault em `${VAULT_PATH}`
+(padrão `/opt/data/sync/Filmes`). Pôsteres são servidos em `/posters/` a partir
+de `POSTER_DIR` (no compose, o diretório do vault montado como read-only).
 
 ## Testes
 
@@ -76,7 +82,11 @@ Conflitos (mudou nos dois lados ou sem base) nunca são sobrescritos:
 go run ./cmd/vaultsync --vault /opt/data/sync/Filmes --list-conflicts
 go run ./cmd/vaultsync --vault /opt/data/sync/Filmes --resolve "Filmes/X (2001).md" --take db    # banco vence
 go run ./cmd/vaultsync --vault /opt/data/sync/Filmes --resolve "Filmes/X (2001).md" --take file  # nota vence
+go run ./cmd/vaultsync --vault /opt/data/sync/Filmes --resolve "Filmes/X (2001).md" --take merge # merge por campo
 ```
+
+O `--take merge` usa o snapshot base guardado no banco: só grava se os lados
+mudaram campos diferentes; se o mesmo campo divergiu, lista os campos e não grava.
 
 Sync automático ao salvar (watcher, aplica sempre):
 

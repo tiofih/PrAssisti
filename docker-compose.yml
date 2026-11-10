@@ -17,13 +17,32 @@ services:
 
   app:
     build: .
+    ports:
+      - "8080:8080"
+    volumes:
+      - ${VAULT_PATH:-/opt/data/sync/Filmes}/Projetos/assets/posters:/posters:ro
     environment:
       DATABASE_URL: postgres://backlog:backlog@db:5432/backlog?sslmode=disable
       PORT: "8080"
       DEFAULT_LOCALE: pt-BR
+      DEFAULT_USER: ${DEFAULT_USER:-tiofih}
       TMDB_API_KEY: ${TMDB_API_KEY:-}
-    ports:
-      - "8080:8080"
+      POSTER_DIR: /posters
+    depends_on:
+      db:
+        condition: service_healthy
+
+  sync:
+    build: .
+    entrypoint: ["/vaultsync"]
+    command: ["--vault", "/vault", "--watch", "--index"]
+    user: "10000:10000"
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://backlog:backlog@db:5432/backlog?sslmode=disable
+      DEFAULT_USER: ${DEFAULT_USER:-tiofih}
+    volumes:
+      - ${VAULT_PATH:-/opt/data/sync/Filmes}:/vault
     depends_on:
       db:
         condition: service_healthy

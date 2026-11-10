@@ -85,14 +85,15 @@ func (r *Repository) GetBase(ctx context.Context, path string) (BaseState, error
 		hash     string
 		syncedAt time.Time
 	)
-	err := r.pool.QueryRow(ctx, `SELECT content_hash, synced_at FROM sync_files WHERE path = $1`, path).Scan(&hash, &syncedAt)
+	var content string
+	err := r.pool.QueryRow(ctx, `SELECT content_hash, synced_at, COALESCE(content, '') FROM sync_files WHERE path = $1`, path).Scan(&hash, &syncedAt, &content)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return BaseState{}, nil
 	}
 	if err != nil {
 		return BaseState{}, fmt.Errorf("get base: %w", err)
 	}
-	return BaseState{Exists: true, Hash: hash, SyncedAt: syncedAt}, nil
+	return BaseState{Exists: true, Hash: hash, SyncedAt: syncedAt, Content: content}, nil
 }
 
 func (r *Repository) ListSyncedPaths(ctx context.Context) ([]string, error) {
@@ -160,9 +161,9 @@ ON CONFLICT (user_id, movie_id) DO UPDATE SET status = EXCLUDED.status, updated_
 	}
 
 	if _, err := tx.Exec(ctx, `
-INSERT INTO sync_files (path, content_hash, synced_at) VALUES ($1, $2, now())
-ON CONFLICT (path) DO UPDATE SET content_hash = EXCLUDED.content_hash, synced_at = now()`,
-		f.Path, f.Hash); err != nil {
+INSERT INTO sync_files (path, content_hash, synced_at, content) VALUES ($1, $2, now(), $3)
+ON CONFLICT (path) DO UPDATE SET content_hash = EXCLUDED.content_hash, synced_at = now(), content = EXCLUDED.content`,
+		f.Path, f.Hash, nullIfEmpty(f.Content)); err != nil {
 		return 0, fmt.Errorf("upsert sync file: %w", err)
 	}
 
@@ -173,7 +174,7 @@ ON CONFLICT (path) DO UPDATE SET content_hash = EXCLUDED.content_hash, synced_at
 }
 
 // MarkSynced grava o hash do arquivo exportado no banco e na base de sync.
-func (r *Repository) MarkSynced(ctx context.Context, path, hash string) error {
+func (r *Repository) MarkSynced(ctx context.Context, path, hash string, content []byte) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
@@ -184,8 +185,9 @@ func (r *Repository) MarkSynced(ctx context.Context, path, hash string) error {
 		return fmt.Errorf("update movie hash: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
-INSERT INTO sync_files (path, content_hash, synced_at) VALUES ($1, $2, now())
-ON CONFLICT (path) DO UPDATE SET content_hash = EXCLUDED.content_hash, synced_at = now()`, path, hash); err != nil {
+INSERT INTO sync_files (path, content_hash, synced_at, content) VALUES ($1, $2, now(), $3)
+ON CONFLICT (path) DO UPDATE SET content_hash = EXCLUDED.content_hash, synced_at = now(), content = EXCLUDED.content`,
+		path, hash, nullIfEmpty(string(content))); err != nil {
 		return fmt.Errorf("upsert sync file: %w", err)
 	}
 	return tx.Commit(ctx)
@@ -240,4 +242,13 @@ ORDER BY title`, userID)
 		})
 	}
 	return entries, rows.Err()
+}
+
+// BackfillContent popula o snapshot base em registros antigos.
+func (r *Repository) BackfillContent(ctx context.Context, path, content string) error {
+	if content == "" {
+		return nil
+	}
+	_, err := r.pool.Exec(ctx, `UPDATE sync_files SET content = $2 WHERE path = $1 AND (content IS NULL OR content = '')`, path, content)
+	return err
 }

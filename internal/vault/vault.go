@@ -27,6 +27,7 @@ type Film struct {
 	Type        string
 	Tags        []string
 	Hash        string
+	Content     string
 }
 
 var yearSuffixRe = regexp.MustCompile(`^(.*?)\s*\((\d{4})\)\s*$`)
@@ -107,6 +108,7 @@ func ParseNote(rel string, data []byte) (Film, error) {
 		Type:        stringField(note.Frontmatter, "tipo"),
 		Tags:        stringSliceField(note.Frontmatter, "tags"),
 		Hash:        Hash(data),
+		Content:     string(data),
 	}
 
 	base := strings.TrimSuffix(filepath.Base(rel), ".md")

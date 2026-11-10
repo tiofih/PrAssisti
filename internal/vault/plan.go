@@ -8,6 +8,7 @@ import (
 type Action string
 
 const (
+	ActionMerge      Action = "merge"
 	ActionNoop       Action = "noop"
 	ActionCreate     Action = "create"
 	ActionUpdateDB   Action = "update-db"
@@ -31,6 +32,7 @@ type BaseState struct {
 	Exists   bool
 	Hash     string
 	SyncedAt time.Time
+	Content  string
 }
 
 type Decision struct {
@@ -89,6 +91,8 @@ func DecisionForTake(take string) (Action, error) {
 		return ActionUpdateDB, nil
 	case TakeDB:
 		return ActionExportFile, nil
+	case Take("merge"):
+		return ActionMerge, nil
 	default:
 		return "", fmt.Errorf("take inválido %q: use 'file' ou 'db'", take)
 	}

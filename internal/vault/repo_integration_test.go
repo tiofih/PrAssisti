@@ -90,15 +90,15 @@ func TestRepositoryImportAndExport(t *testing.T) {
 	}
 
 	root := t.TempDir()
-	rel, hash, err := WriteNote(root, *st2)
+	rel, hash, data, err := WriteNote(root, *st2)
 	if err != nil {
 		t.Fatalf("WriteNote: %v", err)
 	}
-	if err := repo.MarkSynced(ctx, rel, hash); err != nil {
+	if err := repo.MarkSynced(ctx, rel, hash, data); err != nil {
 		t.Fatalf("MarkSynced: %v", err)
 	}
 
-	data, err := os.ReadFile(filepath.Join(root, rel))
+	data, err = os.ReadFile(filepath.Join(root, rel))
 	if err != nil {
 		t.Fatalf("read exported: %v", err)
 	}
@@ -217,14 +217,14 @@ func TestConflictResolution(t *testing.T) {
 
 	// Resolve com "db venceu": exporta do banco e marca sincronizado.
 	root := t.TempDir()
-	rel, hash, err := WriteNote(root, *st)
+	rel, hash, data, err := WriteNote(root, *st)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if rel != path {
 		t.Fatalf("rel = %q, want %q", rel, path)
 	}
-	if err := repo.MarkSynced(ctx, rel, hash); err != nil {
+	if err := repo.MarkSynced(ctx, rel, hash, data); err != nil {
 		t.Fatal(err)
 	}
 	st2, _ := repo.GetByPath(ctx, rel, userID)

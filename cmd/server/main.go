@@ -57,7 +57,7 @@ func run() error {
 		searcher = tmdb.New(cfg.TMDBAPIKey)
 	}
 
-	srv, err := web.New(store, searcher, bundle, cfg.DefaultLocale, userID)
+	srv, err := web.New(store, searcher, bundle, cfg.DefaultLocale, userID, cfg.PosterDir)
 	if err != nil {
 		return err
 	}

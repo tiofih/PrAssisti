@@ -167,6 +167,11 @@ func syncOnce(ctx context.Context, repo *vault.Repository, userID int64, root st
 		if !apply {
 			continue
 		}
+		if decision.Action == vault.ActionNoop && hasFile {
+			if err := repo.BackfillContent(ctx, path, film.Content); err != nil {
+				return result, err
+			}
+		}
 		switch decision.Action {
 		case vault.ActionCreate, vault.ActionUpdateDB:
 			if hasFile {
@@ -180,11 +185,11 @@ func syncOnce(ctx context.Context, repo *vault.Repository, userID int64, root st
 				return result, err
 			}
 			if dbState != nil {
-				rel, hash, err := vault.WriteNote(root, *dbState)
+				rel, hash, data, err := vault.WriteNote(root, *dbState)
 				if err != nil {
 					return result, err
 				}
-				if err := repo.MarkSynced(ctx, rel, hash); err != nil {
+				if err := repo.MarkSynced(ctx, rel, hash, data); err != nil {
 					return result, err
 				}
 			}
@@ -288,17 +293,61 @@ func resolveConflict(ctx context.Context, repo *vault.Repository, userID int64, 
 		if dbState == nil {
 			return fmt.Errorf("registro não encontrado no banco: %s", path)
 		}
-		rel, hash, err := vault.WriteNote(root, *dbState)
+		rel, hash, data, err := vault.WriteNote(root, *dbState)
 		if err != nil {
 			return err
 		}
 		if rel != path {
 			return fmt.Errorf("caminho da nota mudou (%s -> %s); resolva manualmente", path, rel)
 		}
-		if err := repo.MarkSynced(ctx, rel, hash); err != nil {
+		if err := repo.MarkSynced(ctx, rel, hash, data); err != nil {
 			return err
 		}
 		fmt.Printf("resolvido (banco venceu): %s\n", path)
+	case vault.ActionMerge:
+		if !hasFile {
+			return fmt.Errorf("nota não encontrada no disco: %s", path)
+		}
+		base, err := repo.GetBase(ctx, path)
+		if err != nil {
+			return err
+		}
+		if base.Content == "" {
+			return fmt.Errorf("sem snapshot base para %s; use --take file|db", path)
+		}
+		dbState, err := repo.GetByPath(ctx, path, userID)
+		if err != nil {
+			return err
+		}
+		if dbState == nil {
+			return fmt.Errorf("registro não encontrado no banco: %s", path)
+		}
+		fileData, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil {
+			return err
+		}
+		dbData, err := vault.RenderFilm(*dbState)
+		if err != nil {
+			return err
+		}
+		merged, conflicts, err := vault.MergeNotes([]byte(base.Content), fileData, dbData)
+		if err != nil {
+			return err
+		}
+		if len(conflicts) > 0 {
+			return fmt.Errorf("campos em conflito: %v; resolva manualmente ou use --take file|db", conflicts)
+		}
+		if err := vault.WriteIndexFile(filepath.Join(root, path), merged); err != nil {
+			return err
+		}
+		film, err := vault.ParseNote(path, merged)
+		if err != nil {
+			return err
+		}
+		if _, err := repo.UpsertFromFilm(ctx, userID, film); err != nil {
+			return err
+		}
+		fmt.Printf("resolvido (merge por campo): %s\n", path)
 	}
 	return nil
 }
