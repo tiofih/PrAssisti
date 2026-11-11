@@ -37,6 +37,9 @@ type Catalog interface {
 	AddToQueueAt(ctx context.Context, userID, movieID int64, kind string, position int) error
 	SetQueueOrder(ctx context.Context, userID int64, kind string, ids []int64) error
 	MoveQueueItem(ctx context.Context, userID, movieID int64, dir int) error
+	AddMovieTag(ctx context.Context, movieID int64, name string) error
+	RemoveMovieTag(ctx context.Context, movieID int64, name string) error
+	AllTags(ctx context.Context) ([]string, error)
 	Stats(ctx context.Context, userID int64) (catalog.Stats, error)
 }
 
@@ -135,6 +138,7 @@ type pageData struct {
 	MaxRating int
 
 	Movie    catalog.Movie
+	AllTags  []string
 	Review   template.HTML // resenha em Markdown já convertida
 	Form     catalog.MovieInput
 	Results  []tmdb.Movie
@@ -204,6 +208,8 @@ func (s *Server) Routes() http.Handler {
 	app.HandleFunc("POST /queue/{id}/move", s.moveQueue)
 	app.HandleFunc("POST /queue/{id}/restore", s.restoreQueueItem)
 	app.HandleFunc("POST /queue/reorder", s.reorderQueue)
+	app.HandleFunc("POST /movies/{id}/tags", s.addTag)
+	app.HandleFunc("POST /movies/{id}/tags/remove", s.removeTag)
 	app.HandleFunc("GET /stats", s.stats)
 
 	root := http.NewServeMux()
@@ -746,6 +752,8 @@ func (s *Server) flashFromQuery(locale string, r *http.Request) (string, int64, 
 		return s.bundle.T(locale, "flash.saved"), 0, "", 0
 	case "added":
 		return s.bundle.T(locale, "flash.added"), 0, "", 0
+	case "tagged":
+		return s.bundle.T(locale, "flash.tagged"), 0, "", 0
 	case "restored":
 		return s.bundle.T(locale, "flash.restored"), 0, "", 0
 	case "removed":
@@ -908,6 +916,10 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	movie.Poster = posterURL(movie.Poster)
+	allTags, err := s.cat.AllTags(r.Context())
+	if err != nil {
+		slog.Warn("list tags", "error", err)
+	}
 	flash, undo, kind, position := s.flashFromQuery(locale, r)
 	s.render(w, "movie", pageData{
 		T:         s.bundle.Func(locale),
@@ -916,6 +928,7 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		Title:     movie.Title,
 		Nav:       "movies",
 		Movie:     movie,
+		AllTags:   allTags,
 		Review:    template.HTML(markdown.RenderHTML(movie.Review)), //nolint:gosec // HTML já sanitizado pelo goldmark
 		Statuses:  catalog.Statuses(),
 		Flash:     flash,
@@ -923,6 +936,47 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		FlashKind: kind,
 		FlashPos:  position,
 	})
+}
+
+// addTag associa uma tag ao filme e volta para a página dele.
+func (s *Server) addTag(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, s.bundle.T(s.locale(r), "err.form"), http.StatusBadRequest)
+		return
+	}
+	name := strings.TrimSpace(r.FormValue("tag"))
+	if name == "" {
+		http.Redirect(w, r, fmt.Sprintf("/movies/%d", id), http.StatusSeeOther)
+		return
+	}
+	if err := s.cat.AddMovieTag(r.Context(), id, name); err != nil {
+		http.Error(w, s.errText(s.locale(r), err), http.StatusBadRequest)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/movies/%d?flash=tagged", id), http.StatusSeeOther)
+}
+
+// removeTag desassocia uma tag do filme.
+func (s *Server) removeTag(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, s.bundle.T(s.locale(r), "err.form"), http.StatusBadRequest)
+		return
+	}
+	if err := s.cat.RemoveMovieTag(r.Context(), id, r.FormValue("tag")); err != nil {
+		http.Error(w, s.errText(s.locale(r), err), http.StatusBadRequest)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/movies/%d", id), http.StatusSeeOther)
 }
 
 // posterURL converte o caminho do vault para a rota /posters quando necessário.

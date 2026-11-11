@@ -805,6 +805,51 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
 }
 .panel form { display: grid; gap: 1rem; }
 
+/* ---------- tags ---------- */
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0 0.15rem 0 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  font-size: var(--step--1);
+  color: var(--text);
+}
+.tag form { display: contents; }
+.tag button {
+  min-height: 28px;
+  min-width: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--faint);
+  font-size: 0.7rem;
+}
+.tag button:hover { background: none; color: var(--danger); }
+
+/* .panel form é grid; o form de tags precisa ser linha. */
+.panel .tag-form {
+  display: flex;
+  gap: 0.6rem;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.tag-form .field { flex: 1 1 200px; }
+.panel .tag-form button { flex: none; }
+
+.panel--tags { margin-bottom: 1.5rem; }
+.panel--tags > h2 { margin-bottom: 0.85rem; }
+
 .review {
   color: var(--text);
   margin-bottom: 1.25rem;

@@ -594,3 +594,79 @@ func TestCreateIsIdempotentByTMDBID(t *testing.T) {
 		t.Fatalf("movies = %d, want 1", count)
 	}
 }
+
+func TestMovieTagsAgainstPostgres(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'tester')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	store := NewStore(pool)
+	id, err := store.Create(ctx, 1, MovieInput{Title: "Bacurau", Kind: "filmes"})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	// tag nova, depois a mesma tag de novo (não pode duplicar)
+	for i := 0; i < 2; i++ {
+		if err := store.AddMovieTag(ctx, id, "sertão"); err != nil {
+			t.Fatalf("AddMovieTag: %v", err)
+		}
+	}
+	if err := store.AddMovieTag(ctx, id, "brasileiro"); err != nil {
+		t.Fatalf("AddMovieTag: %v", err)
+	}
+
+	movie, err := store.Get(ctx, "pt-BR", 1, id)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if len(movie.Tags) != 2 || movie.Tags[0] != "brasileiro" || movie.Tags[1] != "sertão" {
+		t.Fatalf("Tags = %v, want [brasileiro sertão] ordenado", movie.Tags)
+	}
+
+	all, err := store.AllTags(ctx)
+	if err != nil {
+		t.Fatalf("AllTags: %v", err)
+	}
+	if len(all) != 2 {
+		t.Fatalf("AllTags = %v, want 2", all)
+	}
+
+	if err := store.RemoveMovieTag(ctx, id, "sertão"); err != nil {
+		t.Fatalf("RemoveMovieTag: %v", err)
+	}
+	movie, err = store.Get(ctx, "pt-BR", 1, id)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if len(movie.Tags) != 1 || movie.Tags[0] != "brasileiro" {
+		t.Fatalf("Tags após remover = %v", movie.Tags)
+	}
+	// a tag em si continua cadastrada para reuso
+	if all, _ = store.AllTags(ctx); len(all) != 2 {
+		t.Fatalf("RemoveMovieTag não deveria apagar a tag: %v", all)
+	}
+}

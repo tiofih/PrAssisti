@@ -427,5 +427,26 @@
   },
   "flash.added": {
     "other": "Added to the list."
+  },
+  "tags.title": {
+    "other": "Tags"
+  },
+  "tags.empty": {
+    "other": "No tags yet."
+  },
+  "tags.add": {
+    "other": "Add tag"
+  },
+  "tags.add_ph": {
+    "other": "e.g. noir, 90s, comfort watch"
+  },
+  "tags.save": {
+    "other": "Add"
+  },
+  "tags.remove": {
+    "other": "Remove tag"
+  },
+  "flash.tagged": {
+    "other": "Tag added."
   }
 }
