@@ -965,13 +965,16 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
 }
 .results li { border-bottom: 1px solid var(--line-soft); background: var(--surface); }
 .results li:last-child { border-bottom: 0; }
-.results li form {
+.results li {
   display: flex;
   align-items: center;
   gap: 1rem;
-  padding: 0.4rem 0.4rem 0.4rem 1rem;
+  flex-wrap: wrap;
+  padding: 0.45rem 0.45rem 0.45rem 1rem;
 }
-.results__title { flex: 1; font-size: var(--step-0); }
+.results__title { flex: 1 1 12rem; font-size: var(--step-0); }
+.results__actions { display: flex; gap: 0.4rem; flex: none; }
+.results__actions form { display: contents; }
 .results__year { color: var(--faint); font-size: var(--step--1); font-variant-numeric: tabular-nums; }
 
 .check {

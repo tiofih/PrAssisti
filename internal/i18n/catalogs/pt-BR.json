@@ -418,5 +418,14 @@
   },
   "sort.runtime": {
     "other": "Mais curtos"
+  },
+  "form.add": {
+    "other": "Adicionar à lista"
+  },
+  "form.view": {
+    "other": "Ver o filme"
+  },
+  "flash.added": {
+    "other": "Adicionado à lista."
   }
 }

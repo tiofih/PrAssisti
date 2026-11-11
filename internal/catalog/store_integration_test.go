@@ -540,3 +540,57 @@ func TestCrewFiltersAgainstPostgres(t *testing.T) {
 		t.Fatalf("ordenação por duração devolveu %d filmes", len(shortest))
 	}
 }
+
+func TestCreateIsIdempotentByTMDBID(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'tester')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	store := NewStore(pool)
+	in := MovieInput{Title: "Bacurau", Kind: "filmes", TMDBID: 446159, Year: 2019}
+
+	first, err := store.Create(ctx, 1, in)
+	if err != nil {
+		t.Fatalf("primeiro Create: %v", err)
+	}
+	// Adicionar de novo pelo mesmo tmdb_id não pode estourar movies_tmdb_key
+	// nem criar duplicata: é o que acontece ao clicar duas vezes na busca.
+	second, err := store.Create(ctx, 1, in)
+	if err != nil {
+		t.Fatalf("segundo Create: %v", err)
+	}
+	if first != second {
+		t.Fatalf("ids diferentes: %d e %d", first, second)
+	}
+
+	var count int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM movies`).Scan(&count); err != nil {
+		t.Fatalf("count: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("movies = %d, want 1", count)
+	}
+}
