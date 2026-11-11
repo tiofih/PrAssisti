@@ -28,6 +28,9 @@ type MovieState struct {
 	SourceURL   string
 	Kind        string
 	Assisted    bool
+	Rating      int
+	Review      string
+	Spoiler     bool
 	FileHash    string
 	UpdatedAt   time.Time
 }
@@ -55,7 +58,10 @@ SELECT m.id,
        COALESCE(m.kind, 'filmes') AS kind,
        COALESCE(m.file_hash, '') AS file_hash,
        m.updated_at,
-       COALESCE(um.status, '') AS status
+       COALESCE(um.status, '') AS status,
+       COALESCE(um.rating, 0) AS rating,
+       COALESCE(um.review, '') AS review,
+       COALESCE(um.review_spoiler, false) AS review_spoiler
 FROM movies m
 LEFT JOIN movie_titles mt ON mt.movie_id = m.id AND mt.locale = 'pt-BR'
 LEFT JOIN user_movies um ON um.movie_id = m.id AND um.user_id = $2
@@ -69,6 +75,7 @@ func (r *Repository) GetByPath(ctx context.Context, path string, userID int64) (
 	err := r.pool.QueryRow(ctx, movieStateQuery, path, userID).Scan(
 		&s.ID, &s.Title, &s.Year, &s.Poster, &s.Synopsis, &s.SourceLabel,
 		&s.SourceURL, &s.Kind, &s.FileHash, &s.UpdatedAt, &status,
+		&s.Rating, &s.Review, &s.Spoiler,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

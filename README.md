@@ -183,6 +183,26 @@ go run ./cmd/vaultsync --vault /opt/data/sync/Filmes --apply
 go run ./cmd/vaultsync --vault /opt/data/sync/Filmes --index --apply
 ```
 
+Frontmatter da nota:
+
+| chave | direção | observação |
+|---|---|---|
+| `assistido` | ⇄ | `true` vira status `watched`, `false` vira `planned` |
+| `tipo` | ⇄ | filmes / animacoes |
+| `ano` | ⇄ | |
+| `poster` | ⇄ | caminho no vault ou URL |
+| `nota` | → | 1–10, **só exportação** |
+| `resenha` | → | Markdown, **só exportação** |
+| `spoiler` | → | **só exportação** |
+
+`nota`, `resenha` e `spoiler` são escritos ao gerar a nota a partir do banco,
+mas o import ignora: resenha é texto longo editado no app, e mesclar os dois
+lados exigiria um editor de resenha no Obsidian. O status, por ser um booleano,
+continua indo e voltando.
+
+Nota: a exportação acontece quando a nota é criada ou recriada. Editar nota e
+resenha no app **não** reescreve uma nota existente no vault.
+
 - A classificação das notas vem da **seção do `Filmes.md`** (Filmes, Animações, Filmes de Natal, Barbie, Séries, Animes).
 - Entradas do índice sem nota no banco (**órfãs**) são preservadas.
 - Ordenação alfabética acento-insensível, com `✅` para assistidos.
