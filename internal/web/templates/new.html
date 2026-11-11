@@ -14,6 +14,7 @@
     </div>
   </div>
 
+  {{template "flash" .}}
   {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
 
   <section aria-labelledby="tmdb-title">
@@ -30,11 +31,19 @@
       <ul class="results">
         {{range .Results}}
           <li>
-            <form method="post" action="/movies">
-              <input type="hidden" name="tmdb_id" value="{{.ID}}">
-              <span class="results__title">{{.Title}}{{if .ReleaseDate}} <span class="results__year">{{.ReleaseDate}}</span>{{end}}</span>
-              <button type="submit" class="ghost">{{call $.T "form.use"}}</button>
-            </form>
+            <span class="results__title">{{.Title}}{{if .ReleaseDate}} <span class="results__year">{{year .ReleaseDate}}</span>{{end}}</span>
+            <div class="results__actions">
+              <form method="post" action="/movies">
+                <input type="hidden" name="tmdb_id" value="{{.ID}}">
+                <input type="hidden" name="q" value="{{$.Query}}">
+                <input type="hidden" name="next" value="stay">
+                <button type="submit" class="btn--primary">{{call $.T "form.add"}}</button>
+              </form>
+              <form method="post" action="/movies">
+                <input type="hidden" name="tmdb_id" value="{{.ID}}">
+                <button type="submit" class="ghost">{{call $.T "form.view"}}</button>
+              </form>
+            </div>
           </li>
         {{end}}
       </ul>

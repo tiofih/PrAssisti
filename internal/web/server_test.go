@@ -695,8 +695,8 @@ func TestNewPageRendersTMDBResults(t *testing.T) {
 	if !strings.Contains(body, `name="tmdb_id" value="446159"`) || !strings.Contains(body, "Bacurau") {
 		t.Fatalf("resultado do TMDB não renderizado:\n%s", body)
 	}
-	if !strings.Contains(body, "Usar") {
-		t.Fatalf("botão de ação sem tradução")
+	if !strings.Contains(body, "Adicionar à lista") || !strings.Contains(body, "Ver o filme") {
+		t.Fatalf("resultado sem os dois botões esperados")
 	}
 	if strings.Contains(body, "can't evaluate field") {
 		t.Fatalf("erro de template vazou para a página")
@@ -881,5 +881,49 @@ func TestStatusChipsOrder(t *testing.T) {
 	}
 	if watched > watching {
 		t.Fatalf("Assistido (%d) deveria vir antes de Assistindo (%d)", watched, watching)
+	}
+}
+
+func TestCreateFromTMDBKeepsSearchOrOpensMovie(t *testing.T) {
+	cases := []struct {
+		name     string
+		form     string
+		wantPath string
+	}{
+		{"adicionar fica na busca", "tmdb_id=446159&next=stay&q=bacurau", "/movies/new?flash=added&q=bacurau"},
+		// o fake devolve id 42 em Create
+		{"ver abre o filme", "tmdb_id=446159", "/movies/42"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeCatalog{}
+			srv := newServer(t, fake)
+			srv.search = fakeSearch{movie: tmdb.Movie{ID: 446159, Title: "Bacurau", ReleaseDate: "2019-08-29"}}
+
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/movies", strings.NewReader(tc.form))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			srv.Routes().ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusSeeOther {
+				t.Fatalf("status = %d", rec.Code)
+			}
+			if got := rec.Header().Get("Location"); got != tc.wantPath {
+				t.Fatalf("Location = %q, want %q", got, tc.wantPath)
+			}
+			if fake.created.Title != "Bacurau" {
+				t.Fatalf("filme não foi criado a partir do TMDB: %+v", fake.created)
+			}
+		})
+	}
+}
+
+func TestNewPageShowsAddedFlash(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/new?flash=added", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `class="flash"`) || !strings.Contains(body, "Adicionado à lista") {
+		t.Fatalf("confirmação de adição ausente:\n%s", body)
 	}
 }

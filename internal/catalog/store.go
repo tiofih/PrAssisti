@@ -139,6 +139,7 @@ func (s *Store) Create(ctx context.Context, userID int64, in MovieInput) (int64,
 	err = tx.QueryRow(ctx, `
 INSERT INTO movies (original_title, original_language, production_countries, release_year, runtime, overview_pt, poster_path, tmdb_id, imdb_id, kind)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+ON CONFLICT (tmdb_id) DO UPDATE SET updated_at = movies.updated_at
 RETURNING id`,
 		in.OriginalTitle, in.Language, countries, nullIfZero(in.Year), nullIfZero(in.Runtime),
 		nullIfEmpty(in.Overview), nullIfEmpty(in.Poster), nullIfZero64(in.TMDBID), nullIfEmpty(in.IMDbID), in.Kind,

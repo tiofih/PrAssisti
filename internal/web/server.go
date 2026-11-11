@@ -162,6 +162,13 @@ func New(cat Catalog, search Searcher, bundle *i18n.Bundle, defaultLocale string
 		},
 		"add":  func(a, b int) int { return a + b },
 		"icon": icon,
+		// year só pega os 4 primeiros dígitos de uma data do TMDB.
+		"year": func(d string) string {
+			if len(d) < 4 {
+				return d
+			}
+			return d[:4]
+		},
 	}).ParseFS(templateFS, "templates/*.html")
 	if err != nil {
 		return nil, err
@@ -519,6 +526,7 @@ func (s *Server) newMovieForm(w http.ResponseWriter, r *http.Request) {
 			slog.Error("tmdb search", "error", err)
 		}
 	}
+	flash, _, _, _ := s.flashFromQuery(locale, r)
 	s.render(w, "new", pageData{
 		T:       s.bundle.Func(locale),
 		Locale:  locale,
@@ -527,6 +535,7 @@ func (s *Server) newMovieForm(w http.ResponseWriter, r *http.Request) {
 		Nav:     "new",
 		Results: results,
 		Query:   query,
+		Flash:   flash,
 	})
 }
 
@@ -550,6 +559,18 @@ func (s *Server) createMovie(w http.ResponseWriter, r *http.Request) {
 	id, err := s.cat.Create(r.Context(), s.userIDFor(r), in)
 	if err != nil {
 		s.renderFormError(w, r, "new", locale, in, s.errText(locale, err))
+		return
+	}
+
+	// Dois caminhos a partir do resultado da busca: "adicionar" fica na busca
+	// para quem está cadastrando vários, "ver" abre o filme.
+	if r.FormValue("next") == "stay" {
+		q := strings.TrimSpace(r.FormValue("q"))
+		target := "/movies/new?flash=added"
+		if q != "" {
+			target += "&q=" + url.QueryEscape(q)
+		}
+		http.Redirect(w, r, target, http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/movies/%d", id), http.StatusSeeOther)
@@ -723,6 +744,8 @@ func (s *Server) flashFromQuery(locale string, r *http.Request) (string, int64, 
 		return s.bundle.T(locale, "flash.queued"), 0, "", 0
 	case "saved":
 		return s.bundle.T(locale, "flash.saved"), 0, "", 0
+	case "added":
+		return s.bundle.T(locale, "flash.added"), 0, "", 0
 	case "restored":
 		return s.bundle.T(locale, "flash.restored"), 0, "", 0
 	case "removed":

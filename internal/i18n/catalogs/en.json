@@ -418,5 +418,14 @@
   },
   "sort.runtime": {
     "other": "Shortest"
+  },
+  "form.add": {
+    "other": "Add to list"
+  },
+  "form.view": {
+    "other": "Open movie"
+  },
+  "flash.added": {
+    "other": "Added to the list."
   }
 }
