@@ -26,6 +26,7 @@ type Movie struct {
 	Status   string
 	Review   string
 	Spoiler  bool
+	Tags     []string
 	Poster   string
 	Overview string
 }
@@ -210,7 +211,10 @@ const movieColumns = `
        COALESCE(um.status, '') AS status,
        COALESCE(um.rating, 0) AS rating,
        COALESCE(um.review, '') AS review,
-       COALESCE(um.review_spoiler, false) AS review_spoiler`
+       COALESCE(um.review_spoiler, false) AS review_spoiler,
+       COALESCE((SELECT array_agg(t.name ORDER BY t.name)
+                   FROM movie_tags mt JOIN tags t ON t.id = mt.tag_id
+                  WHERE mt.movie_id = m.id), '{}') AS tags`
 
 // ListQuery devolve o SELECT com filtros aplicados. Locale e userID são os
 // dois primeiros argumentos; filtros e paginação vêm depois.

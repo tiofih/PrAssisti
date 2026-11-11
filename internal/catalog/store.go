@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -29,7 +30,7 @@ func scanMovie(row scannable) (Movie, error) {
 		review                   string
 		spoiler                  bool
 	)
-	if err := row.Scan(&m.ID, &m.Title, &year, &runtime, &poster, &overview, &status, &rating, &review, &spoiler); err != nil {
+	if err := row.Scan(&m.ID, &m.Title, &year, &runtime, &poster, &overview, &status, &rating, &review, &spoiler, &m.Tags); err != nil {
 		return Movie{}, err
 	}
 	m.Year = year
@@ -262,4 +263,64 @@ func nullIfZero64(n int64) any {
 		return nil
 	}
 	return n
+}
+
+// AddMovieTag cria a tag se ainda não existir e associa ao filme.
+func (s *Store) AddMovieTag(ctx context.Context, movieID int64, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var tagID int64
+	if err := tx.QueryRow(ctx, `
+INSERT INTO tags (name) VALUES ($1)
+ON CONFLICT (name) DO UPDATE SET name = tags.name
+RETURNING id`, name).Scan(&tagID); err != nil {
+		return fmt.Errorf("upsert tag: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+INSERT INTO movie_tags (movie_id, tag_id) VALUES ($1, $2)
+ON CONFLICT DO NOTHING`, movieID, tagID); err != nil {
+		return fmt.Errorf("link tag: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+	return nil
+}
+
+// RemoveMovieTag desassocia a tag do filme (a tag em si continua existindo).
+func (s *Store) RemoveMovieTag(ctx context.Context, movieID int64, name string) error {
+	_, err := s.pool.Exec(ctx, `
+DELETE FROM movie_tags
+WHERE movie_id = $1 AND tag_id = (SELECT id FROM tags WHERE name = $2)`, movieID, strings.TrimSpace(name))
+	if err != nil {
+		return fmt.Errorf("unlink tag: %w", err)
+	}
+	return nil
+}
+
+// AllTags lista todas as tags cadastradas, em ordem alfabética.
+func (s *Store) AllTags(ctx context.Context) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT name FROM tags ORDER BY name`)
+	if err != nil {
+		return nil, fmt.Errorf("list tags: %w", err)
+	}
+	defer rows.Close()
+
+	var tags []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("scan tag: %w", err)
+		}
+		tags = append(tags, name)
+	}
+	return tags, rows.Err()
 }

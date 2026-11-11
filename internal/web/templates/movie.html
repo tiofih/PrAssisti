@@ -47,6 +47,35 @@
         <a class="btn" href="/movies/{{.Movie.ID}}/edit">{{call .T "form.edit"}}</a>
       </div>
 
+      <section class="panel panel--tags" aria-labelledby="tags-title">
+        <h2 id="tags-title">{{call .T "tags.title"}}</h2>
+        {{if .Movie.Tags}}
+          <ul class="tag-list">
+            {{range .Movie.Tags}}
+              <li class="tag">
+                <span>{{.}}</span>
+                <form method="post" action="/movies/{{$.Movie.ID}}/tags/remove">
+                  <input type="hidden" name="tag" value="{{.}}">
+                  <button type="submit" title="{{call $.T "tags.remove"}}" aria-label="{{call $.T "tags.remove"}} {{.}}">✕</button>
+                </form>
+              </li>
+            {{end}}
+          </ul>
+        {{else}}
+          <p class="field__hint">{{call .T "tags.empty"}}</p>
+        {{end}}
+        <form class="tag-form" method="post" action="/movies/{{.Movie.ID}}/tags">
+          <div class="field">
+            <label for="t-new">{{call .T "tags.add"}}</label>
+            <input id="t-new" name="tag" list="all-tags" placeholder="{{call .T "tags.add_ph"}}" autocomplete="off" required>
+            <datalist id="all-tags">
+              {{range .AllTags}}<option value="{{.}}">{{end}}
+            </datalist>
+          </div>
+          <button type="submit">{{call .T "tags.save"}}</button>
+        </form>
+      </section>
+
       <section class="panel" aria-labelledby="state-title">
         <h2 id="state-title">{{call .T "state.title"}}</h2>
         {{if .Review}}

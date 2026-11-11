@@ -427,5 +427,26 @@
   },
   "flash.added": {
     "other": "Adicionado à lista."
+  },
+  "tags.title": {
+    "other": "Tags"
+  },
+  "tags.empty": {
+    "other": "Nenhuma tag ainda."
+  },
+  "tags.add": {
+    "other": "Adicionar tag"
+  },
+  "tags.add_ph": {
+    "other": "ex.: policial, anos 90, sessão da tarde"
+  },
+  "tags.save": {
+    "other": "Adicionar"
+  },
+  "tags.remove": {
+    "other": "Remover tag"
+  },
+  "flash.tagged": {
+    "other": "Tag adicionada."
   }
 }

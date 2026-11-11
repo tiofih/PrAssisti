@@ -34,6 +34,9 @@ type fakeCatalog struct {
 	restoredPos  int
 	order        []int64
 	orderKind    string
+	tagAdded     string
+	tagRemoved   string
+	tags         []string
 	movedDir     int
 	statData     catalog.Stats
 	genres       []string
@@ -95,6 +98,20 @@ func (f *fakeCatalog) AddToQueueAt(_ context.Context, _, movieID int64, kind str
 	f.restoredKind = kind
 	f.restoredPos = pos
 	return f.err
+}
+
+func (f *fakeCatalog) AddMovieTag(_ context.Context, _ int64, name string) error {
+	f.tagAdded = name
+	return f.err
+}
+
+func (f *fakeCatalog) RemoveMovieTag(_ context.Context, _ int64, name string) error {
+	f.tagRemoved = name
+	return f.err
+}
+
+func (f *fakeCatalog) AllTags(context.Context) ([]string, error) {
+	return f.tags, f.err
 }
 
 func (f *fakeCatalog) SetQueueOrder(_ context.Context, _ int64, kind string, ids []int64) error {
@@ -925,5 +942,45 @@ func TestNewPageShowsAddedFlash(t *testing.T) {
 	body := rec.Body.String()
 	if !strings.Contains(body, `class="flash"`) || !strings.Contains(body, "Adicionado à lista") {
 		t.Fatalf("confirmação de adição ausente:\n%s", body)
+	}
+}
+
+func TestMovieTagsRenderAndPost(t *testing.T) {
+	fake := &fakeCatalog{
+		movies: []catalog.Movie{{ID: 1, Title: "Bacurau", Tags: []string{"brasileiro", "sertão"}}},
+		tags:   []string{"brasileiro", "noir", "sertão"},
+	}
+	srv := newServer(t, fake)
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1", nil))
+	body := rec.Body.String()
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if !strings.Contains(body, `class="tag"`) || !strings.Contains(body, ">sertão<") {
+		t.Fatalf("tags do filme não renderizadas")
+	}
+	if !strings.Contains(body, `datalist id="all-tags"`) || !strings.Contains(body, `value="noir"`) {
+		t.Fatalf("autocomplete de tags ausente")
+	}
+
+	// adicionar
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/movies/1/tags", strings.NewReader("tag=brasileiro"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	srv.Routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || fake.tagAdded != "brasileiro" {
+		t.Fatalf("add tag: status=%d tag=%q", rec.Code, fake.tagAdded)
+	}
+
+	// remover
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/movies/1/tags/remove", strings.NewReader("tag=sert%C3%A3o"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	srv.Routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || fake.tagRemoved != "sertão" {
+		t.Fatalf("remove tag: status=%d tag=%q", rec.Code, fake.tagRemoved)
 	}
 }
