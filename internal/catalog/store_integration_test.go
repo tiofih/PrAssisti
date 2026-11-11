@@ -784,3 +784,73 @@ func TestVaultTagsBecomeMovieTags(t *testing.T) {
 		t.Fatalf("tags do vault = %v, want [brasileiro filme]", got)
 	}
 }
+
+func TestTagFilterAgainstPostgres(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'tester')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	store := NewStore(pool)
+	bacurau, err := store.Create(ctx, 1, MovieInput{Title: "Bacurau", Kind: "filmes"})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	cdd, err := store.Create(ctx, 1, MovieInput{Title: "Cidade de Deus", Kind: "filmes"})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	for _, tag := range []string{"brasileiro", "sertão"} {
+		if err := store.AddMovieTag(ctx, bacurau, tag); err != nil {
+			t.Fatalf("tag: %v", err)
+		}
+	}
+	if err := store.AddMovieTag(ctx, cdd, "brasileiro"); err != nil {
+		t.Fatalf("tag: %v", err)
+	}
+
+	// uma tag
+	only, err := store.List(ctx, "pt-BR", 1, Filter{Tags: []string{"sertão"}, Limit: 10})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(only) != 1 || only[0].Title != "Bacurau" {
+		t.Fatalf("filtro por 1 tag = %+v", only)
+	}
+
+	// duas tags = AND
+	both, err := store.List(ctx, "pt-BR", 1, Filter{Tags: []string{"brasileiro", "sertão"}, Limit: 10})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(both) != 1 || both[0].Title != "Bacurau" {
+		t.Fatalf("AND de duas tags = %+v", both)
+	}
+
+	// caixa e acento não importam
+	if got, _ := store.List(ctx, "pt-BR", 1, Filter{Tags: []string{"SERTAO"}, Limit: 10}); len(got) != 1 {
+		t.Fatalf("busca sem acento/caixa devolveu %d", len(got))
+	}
+}

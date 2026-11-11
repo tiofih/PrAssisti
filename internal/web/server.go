@@ -124,6 +124,7 @@ type pageData struct {
 	StatusChips       []statusOption
 	HasCrewFilter     bool // diretor/ator: abre o "Mais filtros" sozinho
 	Genres            []string
+	Tags              []string
 	Sorts             []sortOption
 	Page              int
 	HasPrev, HasNext  bool
@@ -422,6 +423,10 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 		// Autocomplete é conveniência: sem ele a tela ainda funciona.
 		slog.Warn("list genres", "error", err)
 	}
+	tags, err := s.cat.AllTags(r.Context())
+	if err != nil {
+		slog.Warn("list tags", "error", err)
+	}
 	norm := filter.Normalize()
 	data := pageData{
 		T:                 s.bundle.Func(locale),
@@ -437,6 +442,7 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 		StatusChips:       s.statusChips(locale, r, norm.Status),
 		HasCrewFilter:     norm.Director != "" || norm.Actor != "",
 		Genres:            genres,
+		Tags:              tags,
 		Sorts:             s.sortOptions(locale, r, norm.Sort),
 		Statuses:          catalog.Statuses(),
 		Page:              page,

@@ -126,3 +126,30 @@ func TestActiveCount(t *testing.T) {
 		t.Fatalf("ActiveCount = %d, want 8", n)
 	}
 }
+
+func TestTagFilter(t *testing.T) {
+	f := FilterFromValues(map[string][]string{
+		"tag": {"sertão", " ", "noir"},
+	})
+	if len(f.Tags) != 2 || f.Tags[0] != "sertão" || f.Tags[1] != "noir" {
+		t.Fatalf("Tags = %v, want [sertão noir] (vazio descartado)", f.Tags)
+	}
+	if n := f.TextFilterCount(); n != 2 {
+		t.Fatalf("TextFilterCount = %d, want 2 (uma por tag)", n)
+	}
+
+	query, args := Filter{Tags: []string{"sertão"}, Limit: 10}.ListQuery("pt-BR", 1)
+	if !strings.Contains(query, "unaccent(lower(t.name)) = unaccent(lower($3))") {
+		t.Fatalf("query sem condição de tag:\n%s", query)
+	}
+	if args[2] != "sertão" {
+		t.Fatalf("arg = %v, want sertão", args[2])
+	}
+
+	// duas tags = duas condições (AND)
+	query, args = Filter{Tags: []string{"a", "b"}, Limit: 10}.ListQuery("pt-BR", 1)
+	// locale, user, 2 tags, limit, offset
+	if strings.Count(query, "unaccent(lower(t.name)) = unaccent(lower($") != 2 || len(args) != 6 {
+		t.Fatalf("esperava 2 condições de tag:\n%s\nargs=%v", query, args)
+	}
+}

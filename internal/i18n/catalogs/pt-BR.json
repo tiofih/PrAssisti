@@ -448,5 +448,11 @@
   },
   "flash.tagged": {
     "other": "Tag adicionada."
+  },
+  "filter.tag": {
+    "other": "Tag"
+  },
+  "filter.tag_ph": {
+    "other": "ex.: sessão da tarde"
   }
 }

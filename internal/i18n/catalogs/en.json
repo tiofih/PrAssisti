@@ -448,5 +448,11 @@
   },
   "flash.tagged": {
     "other": "Tag added."
+  },
+  "filter.tag": {
+    "other": "Tag"
+  },
+  "filter.tag_ph": {
+    "other": "e.g. comfort watch"
   }
 }
