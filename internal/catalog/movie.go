@@ -43,6 +43,7 @@ type MovieInput struct {
 	IMDbID        string
 	Language      string
 	Countries     []string
+	Genres        []string
 }
 
 func (in MovieInput) Normalize() MovieInput {

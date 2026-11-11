@@ -62,3 +62,26 @@ func TestGetErrorRedactsAPIKey(t *testing.T) {
 		t.Fatalf("api_key vazou na mensagem: %v", err)
 	}
 }
+
+func TestGetParsesGenres(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{
+			"id": 446159,
+			"title": "Bacurau",
+			"genres": [
+				{"id": 37, "name": "Faroeste"},
+				{"id": 878, "name": "Ficção científica"}
+			]
+		}`))
+	}))
+	defer srv.Close()
+
+	c := &Client{APIKey: "k", BaseURL: srv.URL, HTTP: srv.Client()}
+	movie, err := c.Get(context.Background(), 446159)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if len(movie.Genres) != 2 || movie.Genres[0].Name != "Faroeste" {
+		t.Fatalf("genres = %+v", movie.Genres)
+	}
+}

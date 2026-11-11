@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -165,6 +166,26 @@ INSERT INTO user_movies (user_id, movie_id, status) VALUES ($1, $2, $3)
 ON CONFLICT (user_id, movie_id) DO UPDATE SET status = EXCLUDED.status, updated_at = now()`,
 		userID, id, status); err != nil {
 		return 0, fmt.Errorf("upsert user movie: %w", err)
+	}
+
+	// As tags da nota deixam de ser descartadas: viram tags do filme.
+	for _, raw := range f.Tags {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			continue
+		}
+		var tagID int64
+		if err := tx.QueryRow(ctx, `
+INSERT INTO tags (name) VALUES ($1)
+ON CONFLICT (name) DO UPDATE SET name = tags.name
+RETURNING id`, name).Scan(&tagID); err != nil {
+			return 0, fmt.Errorf("upsert tag: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `
+INSERT INTO movie_tags (movie_id, tag_id) VALUES ($1, $2)
+ON CONFLICT DO NOTHING`, id, tagID); err != nil {
+			return 0, fmt.Errorf("link tag: %w", err)
+		}
 	}
 
 	if _, err := tx.Exec(ctx, `
