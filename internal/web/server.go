@@ -1021,6 +1021,12 @@ func inputFromTMDB(m tmdb.Movie) catalog.MovieInput {
 	if m.PosterPath != "" {
 		poster = "https://image.tmdb.org/t/p/w500" + m.PosterPath
 	}
+	genres := make([]string, 0, len(m.Genres))
+	for _, g := range m.Genres {
+		if name := strings.TrimSpace(g.Name); name != "" {
+			genres = append(genres, name)
+		}
+	}
 	return catalog.MovieInput{
 		Title:         title,
 		OriginalTitle: m.OriginalTitle,
@@ -1031,6 +1037,7 @@ func inputFromTMDB(m tmdb.Movie) catalog.MovieInput {
 		Kind:          "filmes",
 		TMDBID:        m.ID,
 		Language:      m.OriginalLanguage,
+		Genres:        genres,
 	}
 }
 

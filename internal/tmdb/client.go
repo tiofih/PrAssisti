@@ -30,6 +30,14 @@ type Movie struct {
 	OriginalLanguage string  `json:"original_language"`
 	Runtime          int     `json:"runtime"`
 	VoteAverage      float64 `json:"vote_average"`
+	// /movie/{id} devolve objetos; /search/movie devolve apenas genre_ids.
+	Genres []Genre `json:"genres"`
+}
+
+// Genre é o gênero como o TMDB devolve no detalhe do filme.
+type Genre struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
 }
 
 func New(apiKey string) *Client {

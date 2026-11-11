@@ -160,6 +160,12 @@ ON CONFLICT (user_id, movie_id) DO NOTHING`, userID, id); err != nil {
 		return 0, fmt.Errorf("insert user movie: %w", err)
 	}
 
+	// Gêneros do TMDB viram gênero (alimenta o filtro) e tag (alimenta o
+	// auto-taggeamento): o mesmo dado serve aos dois, sem digitação.
+	if err := linkGenresAndTags(ctx, tx, id, in.Genres); err != nil {
+		return 0, err
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return 0, fmt.Errorf("commit: %w", err)
 	}
@@ -323,4 +329,41 @@ func (s *Store) AllTags(ctx context.Context) ([]string, error) {
 		tags = append(tags, name)
 	}
 	return tags, rows.Err()
+}
+
+// linkGenresAndTags grava os gêneros do filme e os espelha como tags.
+func linkGenresAndTags(ctx context.Context, tx pgx.Tx, movieID int64, names []string) error {
+	for _, raw := range names {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			continue
+		}
+
+		var genreID int64
+		if err := tx.QueryRow(ctx, `
+INSERT INTO genres (name) VALUES ($1)
+ON CONFLICT (name) DO UPDATE SET name = genres.name
+RETURNING id`, name).Scan(&genreID); err != nil {
+			return fmt.Errorf("upsert genre: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `
+INSERT INTO movie_genres (movie_id, genre_id) VALUES ($1, $2)
+ON CONFLICT DO NOTHING`, movieID, genreID); err != nil {
+			return fmt.Errorf("link genre: %w", err)
+		}
+
+		var tagID int64
+		if err := tx.QueryRow(ctx, `
+INSERT INTO tags (name) VALUES ($1)
+ON CONFLICT (name) DO UPDATE SET name = tags.name
+RETURNING id`, name).Scan(&tagID); err != nil {
+			return fmt.Errorf("upsert tag from genre: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `
+INSERT INTO movie_tags (movie_id, tag_id) VALUES ($1, $2)
+ON CONFLICT DO NOTHING`, movieID, tagID); err != nil {
+			return fmt.Errorf("link tag from genre: %w", err)
+		}
+	}
+	return nil
 }

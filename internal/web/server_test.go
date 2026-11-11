@@ -984,3 +984,13 @@ func TestMovieTagsRenderAndPost(t *testing.T) {
 		t.Fatalf("remove tag: status=%d tag=%q", rec.Code, fake.tagRemoved)
 	}
 }
+
+func TestInputFromTMDBKeepsGenres(t *testing.T) {
+	in := inputFromTMDB(tmdb.Movie{
+		ID: 446159, Title: "Bacurau", ReleaseDate: "2019-08-29",
+		Genres: []tmdb.Genre{{ID: 37, Name: "Faroeste"}, {ID: 878, Name: " Ficção científica "}},
+	})
+	if len(in.Genres) != 2 || in.Genres[1] != "Ficção científica" {
+		t.Fatalf("Genres = %q", in.Genres)
+	}
+}

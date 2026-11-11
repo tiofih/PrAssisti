@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tiofih/PrAssisti/internal/db"
+	"github.com/tiofih/PrAssisti/internal/vault"
 )
 
 // resetSequences devolve cada BIGSERIAL ao topo real da tabela. Os testes
@@ -668,5 +669,118 @@ func TestMovieTagsAgainstPostgres(t *testing.T) {
 	// a tag em si continua cadastrada para reuso
 	if all, _ = store.AllTags(ctx); len(all) != 2 {
 		t.Fatalf("RemoveMovieTag não deveria apagar a tag: %v", all)
+	}
+}
+
+func TestCreateFromTMDBAutoTags(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'tester')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	store := NewStore(pool)
+	id, err := store.Create(ctx, 1, MovieInput{
+		Title: "Bacurau", Kind: "filmes", TMDBID: 446159,
+		Genres: []string{"Faroeste", "Ficção científica", " "},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	// o gênero alimenta o filtro...
+	byGenre, err := store.List(ctx, "pt-BR", 1, Filter{Genre: "ficção", Limit: 10})
+	if err != nil {
+		t.Fatalf("List por gênero: %v", err)
+	}
+	if len(byGenre) != 1 {
+		t.Fatalf("filtro de gênero devolveu %d filmes, want 1 (antes nunca casava)", len(byGenre))
+	}
+
+	// ...e o mesmo dado vira tag
+	movie, err := store.Get(ctx, "pt-BR", 1, id)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if len(movie.Tags) != 2 || movie.Tags[0] != "Faroeste" || movie.Tags[1] != "Ficção científica" {
+		t.Fatalf("Tags = %v, want os 2 gêneros (espaço em branco descartado)", movie.Tags)
+	}
+}
+
+func TestVaultTagsBecomeMovieTags(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'tester')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	repo := vault.NewRepository(pool)
+	userID, err := repo.EnsureUser(ctx, "tester")
+	if err != nil {
+		t.Fatalf("EnsureUser: %v", err)
+	}
+
+	film := vault.Film{
+		Path: "Filmes/Bacurau (2019).md", Title: "Bacurau", Year: 2019, Type: "filmes",
+		Hash: "hash-1", Content: "---\n---\n",
+		Tags: []string{"filme", "brasileiro"},
+	}
+	if _, err := repo.UpsertFromFilm(ctx, userID, film); err != nil {
+		t.Fatalf("UpsertFromFilm: %v", err)
+	}
+
+	store := NewStore(pool)
+	movies, err := store.List(ctx, "pt-BR", userID, Filter{Limit: 10})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(movies) != 1 {
+		t.Fatalf("movies = %d", len(movies))
+	}
+	got := movies[0].Tags
+	if len(got) != 2 || got[0] != "brasileiro" || got[1] != "filme" {
+		t.Fatalf("tags do vault = %v, want [brasileiro filme]", got)
 	}
 }
