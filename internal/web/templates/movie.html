@@ -31,18 +31,28 @@
       {{if .Movie.Overview}}<p class="detail__overview">{{.Movie.Overview}}</p>{{end}}
 
       <div class="detail__tools">
-        <form method="post" action="/movies/{{.Movie.ID}}/queue">
-          <input type="hidden" name="kind" value="current">
-          <button type="submit" class="btn--primary">+ {{call .T "queue.current"}}</button>
-        </form>
-        <form method="post" action="/movies/{{.Movie.ID}}/queue">
-          <input type="hidden" name="kind" value="backup">
-          <button type="submit">+ {{call .T "queue.backup"}}</button>
-        </form>
-        <form method="post" action="/queue/{{.Movie.ID}}/remove">
-          <input type="hidden" name="kind" value="current">
-          <button type="submit" class="ghost">{{call .T "queue.remove"}}</button>
-        </form>
+        {{if eq .QueueKind ""}}
+          <form method="post" action="/movies/{{.Movie.ID}}/queue">
+            <input type="hidden" name="kind" value="current">
+            <button type="submit" class="btn--primary">+ {{call .T "queue.current"}}</button>
+          </form>
+          <form method="post" action="/movies/{{.Movie.ID}}/queue">
+            <input type="hidden" name="kind" value="backup">
+            <button type="submit">+ {{call .T "queue.backup"}}</button>
+          </form>
+        {{else}}
+          <span class="queue-state">
+            {{if eq .QueueKind "current"}}{{call .T "queue.in_current"}}{{else}}{{call .T "queue.in_backup"}}{{end}}
+          </span>
+          <form method="post" action="/movies/{{.Movie.ID}}/queue">
+            <input type="hidden" name="kind" value="{{if eq .QueueKind "current"}}backup{{else}}current{{end}}">
+            <button type="submit">{{if eq .QueueKind "current"}}{{call .T "queue.move_to_backup"}}{{else}}{{call .T "queue.move_to_current"}}{{end}}</button>
+          </form>
+          <form method="post" action="/queue/{{.Movie.ID}}/remove">
+            <input type="hidden" name="kind" value="{{.QueueKind}}">
+            <button type="submit" class="ghost">{{call .T "queue.remove_from"}}</button>
+          </form>
+        {{end}}
         <span class="spacer"></span>
         <a class="btn" href="/movies/{{.Movie.ID}}/edit">{{call .T "form.edit"}}</a>
       </div>

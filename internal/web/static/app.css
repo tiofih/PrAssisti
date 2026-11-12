@@ -791,6 +791,17 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
   margin-bottom: 1.75rem;
 }
 .detail__tools form { display: contents; }
+.queue-state {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.7rem;
+  min-height: 40px;
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  color: var(--accent-strong);
+  font-size: var(--step--1);
+  font-weight: 600;
+}
 .spacer { flex: 1; }
 
 .panel + .panel { margin-top: 1.5rem; }

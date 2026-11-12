@@ -568,5 +568,20 @@
   },
   "err.tmdb": {
     "other": "O TMDB não respondeu. Tente de novo."
+  },
+  "queue.in_current": {
+    "other": "Na fila atual"
+  },
+  "queue.in_backup": {
+    "other": "No backup"
+  },
+  "queue.move_to_backup": {
+    "other": "Mover para backup"
+  },
+  "queue.move_to_current": {
+    "other": "Mover para a fila atual"
+  },
+  "queue.remove_from": {
+    "other": "Remover da fila"
   }
 }

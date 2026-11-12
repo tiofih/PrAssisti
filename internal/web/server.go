@@ -33,6 +33,7 @@ type Catalog interface {
 	Delete(ctx context.Context, id int64) error
 	SetUserState(ctx context.Context, userID, movieID int64, st catalog.UserState) error
 	ListQueue(ctx context.Context, userID int64) ([]catalog.QueueItem, []catalog.QueueItem, error)
+	QueueKind(ctx context.Context, userID, movieID int64) (string, error)
 	AddToQueue(ctx context.Context, userID, movieID int64, kind string) error
 	RemoveFromQueue(ctx context.Context, userID, movieID int64) (string, int, error)
 	AddToQueueAt(ctx context.Context, userID, movieID int64, kind string, position int) error
@@ -163,15 +164,16 @@ type pageData struct {
 	MaxKind   int
 	MaxRating int
 
-	Movie    catalog.Movie
-	Preview  *previewData
-	AllTags  []string
-	Review   template.HTML // resenha em Markdown já convertida
-	Form     catalog.MovieInput
-	Results  []tmdb.Movie
-	Query    string
-	Error    string
-	Statuses []string
+	Movie     catalog.Movie
+	QueueKind string
+	Preview   *previewData
+	AllTags   []string
+	Review    template.HTML // resenha em Markdown já convertida
+	Form      catalog.MovieInput
+	Results   []tmdb.Movie
+	Query     string
+	Error     string
+	Statuses  []string
 
 	CurrentUser    auth.User
 	Users          []auth.User
@@ -981,6 +983,10 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	movie.Poster = posterURL(movie.Poster)
+	queueKind, err := s.cat.QueueKind(r.Context(), s.userIDFor(r), id)
+	if err != nil {
+		slog.Warn("queue kind", "error", err)
+	}
 	allTags, err := s.cat.AllTags(r.Context())
 	if err != nil {
 		slog.Warn("list tags", "error", err)
@@ -993,6 +999,7 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		Title:     movie.Title,
 		Nav:       "movies",
 		Movie:     movie,
+		QueueKind: queueKind,
 		AllTags:   allTags,
 		Review:    template.HTML(markdown.RenderHTML(movie.Review)), //nolint:gosec // HTML já sanitizado pelo goldmark
 		Statuses:  catalog.Statuses(),

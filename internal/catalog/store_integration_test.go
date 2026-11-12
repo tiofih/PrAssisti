@@ -901,3 +901,54 @@ func TestByTMDBIDAgainstPostgres(t *testing.T) {
 		t.Fatalf("esperava ErrNotFound, veio %v", err)
 	}
 }
+
+func TestQueueKindAgainstPostgres(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'tester')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	store := NewStore(pool)
+	id, err := store.Create(ctx, 1, MovieInput{Title: "Bacurau", Kind: "filmes"})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	if kind, err := store.QueueKind(ctx, 1, id); err != nil || kind != "" {
+		t.Fatalf("fora da fila = %q / %v, want vazio", kind, err)
+	}
+	if err := store.AddToQueue(ctx, 1, id, QueueBackup); err != nil {
+		t.Fatalf("AddToQueue: %v", err)
+	}
+	if kind, _ := store.QueueKind(ctx, 1, id); kind != QueueBackup {
+		t.Fatalf("kind = %q, want backup", kind)
+	}
+	if err := store.AddToQueue(ctx, 1, id, QueueCurrent); err != nil {
+		t.Fatalf("AddToQueue: %v", err)
+	}
+	if kind, _ := store.QueueKind(ctx, 1, id); kind != QueueCurrent {
+		t.Fatalf("kind = %q, want current após mover", kind)
+	}
+}
