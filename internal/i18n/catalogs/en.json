@@ -526,5 +526,32 @@
   },
   "flash.user_created": {
     "other": "Account created."
+  },
+  "settings.tmdb": {
+    "other": "TMDB"
+  },
+  "settings.tmdb_configured": {
+    "other": "Key configured:"
+  },
+  "settings.tmdb_missing": {
+    "other": "No key configured — movie search is off."
+  },
+  "settings.tmdb_key": {
+    "other": "New key"
+  },
+  "settings.tmdb_key_ph": {
+    "other": "paste the TMDB api key"
+  },
+  "settings.tmdb_hint": {
+    "other": "Leave blank to keep. Submitting an empty field removes the key."
+  },
+  "settings.tmdb_save": {
+    "other": "Save key"
+  },
+  "settings.tmdb_invalid": {
+    "other": "TMDB rejected that key."
+  },
+  "flash.tmdb_saved": {
+    "other": "TMDB key updated."
   }
 }

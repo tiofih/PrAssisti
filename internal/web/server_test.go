@@ -129,6 +129,22 @@ func (f *fakeCatalog) Stats(context.Context, int64) (catalog.Stats, error) {
 	return f.statData, f.err
 }
 
+type fakeSettings struct{ values map[string]string }
+
+func (f fakeSettings) Get(_ context.Context, key string) (string, error) {
+	if f.values == nil {
+		return "", nil
+	}
+	return f.values[key], nil
+}
+
+func (f fakeSettings) Set(_ context.Context, key, value string) error {
+	if f.values != nil {
+		f.values[key] = value
+	}
+	return nil
+}
+
 type fakeSearch struct {
 	results []tmdb.Movie
 	movie   tmdb.Movie
@@ -149,7 +165,7 @@ func newServer(t *testing.T, cat Catalog) *Server {
 	if err != nil {
 		t.Fatalf("i18n.New() error = %v", err)
 	}
-	srv, err := New(cat, nil, bundle, "pt-BR", 1, "", nil, false)
+	srv, err := New(cat, nil, fakeSettings{}, bundle, "pt-BR", 1, "", nil, false)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -349,7 +365,7 @@ func newServerWithAuth(t *testing.T, cat Catalog) *Server {
 	if err != nil {
 		t.Fatalf("i18n.New() error = %v", err)
 	}
-	srv, err := New(cat, nil, bundle, "pt-BR", 1, "", fakeAuth{}, false)
+	srv, err := New(cat, nil, fakeSettings{}, bundle, "pt-BR", 1, "", fakeAuth{}, false)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -1057,7 +1073,7 @@ func newServerWithPasswordAuth(t *testing.T, cat Catalog) (*Server, *fakeAuthWit
 		t.Fatalf("i18n.New() error = %v", err)
 	}
 	fa := &fakeAuthWithPassword{}
-	srv, err := New(cat, nil, bundle, "pt-BR", 1, "", fa, false)
+	srv, err := New(cat, nil, fakeSettings{}, bundle, "pt-BR", 1, "", fa, false)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -1134,7 +1150,7 @@ func TestSettingsHidesAdminSectionsFromRegularUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("i18n.New: %v", err)
 	}
-	srv, err := New(&fakeCatalog{}, nil, bundle, "pt-BR", 1, "", fakeAuthNonAdmin{}, false)
+	srv, err := New(&fakeCatalog{}, nil, fakeSettings{}, bundle, "pt-BR", 1, "", fakeAuthNonAdmin{}, false)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -1198,5 +1214,81 @@ func TestCreateUserPosts(t *testing.T) {
 	}
 	if loc := rec.Header().Get("Location"); !strings.Contains(loc, "flash=user_created") {
 		t.Fatalf("Location = %q", loc)
+	}
+}
+
+type fakeKeyedSearch struct {
+	fakeSearch
+	key  string
+	sets int
+}
+
+func (f *fakeKeyedSearch) SetKey(k string) { f.key = k; f.sets++ }
+func (f *fakeKeyedSearch) HasKey() bool    { return f.key != "" }
+
+func newServerWithKeyedSearch(t *testing.T, cat Catalog, search *fakeKeyedSearch, cfg fakeSettings) *Server {
+	t.Helper()
+	bundle, err := i18n.New("pt-BR")
+	if err != nil {
+		t.Fatalf("i18n.New: %v", err)
+	}
+	srv, err := New(cat, search, cfg, bundle, "pt-BR", 1, "", fakeAuth{}, false)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	return srv
+}
+
+func TestTMDBKeyIsMaskedAndSettable(t *testing.T) {
+	cfg := fakeSettings{values: map[string]string{"tmdb_api_key": "chave-super-secreta-1234"}}
+	search := &fakeKeyedSearch{}
+	srv := newServerWithKeyedSearch(t, &fakeCatalog{}, search, cfg)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	req.AddCookie(&http.Cookie{Name: "prassisti_session", Value: "tok"})
+	srv.Routes().ServeHTTP(rec, req)
+	body := rec.Body.String()
+
+	if strings.Contains(body, "chave-super-secreta-1234") {
+		t.Fatalf("chave apareceu na página")
+	}
+	if !strings.Contains(body, "••••1234") {
+		t.Fatalf("esperava a chave mascarada com os 4 últimos dígitos")
+	}
+
+	// salvar chave vazia limpa
+	rec = httptest.NewRecorder()
+	post := httptest.NewRequest(http.MethodPost, "/settings/tmdb", strings.NewReader("key="))
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	post.AddCookie(&http.Cookie{Name: "prassisti_session", Value: "tok"})
+	srv.Routes().ServeHTTP(rec, post)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if cfg.values["tmdb_api_key"] != "" || search.key != "" {
+		t.Fatalf("chave deveria ter sido removida: cfg=%q search=%q", cfg.values["tmdb_api_key"], search.key)
+	}
+}
+
+func TestTMDBKeyRejectedIsNotSaved(t *testing.T) {
+	cfg := fakeSettings{values: map[string]string{}}
+	search := &fakeKeyedSearch{fakeSearch: fakeSearch{err: errors.New("401")}}
+	srv := newServerWithKeyedSearch(t, &fakeCatalog{}, search, cfg)
+
+	rec := httptest.NewRecorder()
+	post := httptest.NewRequest(http.MethodPost, "/settings/tmdb", strings.NewReader("key=chave-ruim"))
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	post.AddCookie(&http.Cookie{Name: "prassisti_session", Value: "tok"})
+	srv.Routes().ServeHTTP(rec, post)
+
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422", rec.Code)
+	}
+	if cfg.values["tmdb_api_key"] != "" || search.sets != 0 {
+		t.Fatalf("chave inválida não pode ser gravada")
+	}
+	if !strings.Contains(rec.Body.String(), "recusou") {
+		t.Fatalf("mensagem de erro ausente")
 	}
 }

@@ -76,8 +76,24 @@ var staticRoot = func() fs.FS {
 	return sub
 }()
 
+// KeySetter é implementado por quem consegue trocar a chave do TMDB em
+// runtime (tmdb.Source).
+type KeySetter interface {
+	SetKey(string)
+	HasKey() bool
+}
+
+// SettingsStore é a configuração editável pelo admin.
+type SettingsStore interface {
+	Get(ctx context.Context, key string) (string, error)
+	Set(ctx context.Context, key, value string) error
+}
+
+const tmdbKeyName = "tmdb_api_key"
+
 type Server struct {
 	cat           Catalog
+	cfg           SettingsStore
 	search        Searcher
 	bundle        *i18n.Bundle
 	defaultLocale string
@@ -155,15 +171,17 @@ type pageData struct {
 	Error    string
 	Statuses []string
 
-	CurrentUser auth.User
-	Users       []auth.User
-	Flash       string
-	FlashUndo   int64
-	FlashKind   string
-	FlashPos    int
+	CurrentUser    auth.User
+	Users          []auth.User
+	TMDBConfigured bool
+	TMDBHint       string
+	Flash          string
+	FlashUndo      int64
+	FlashKind      string
+	FlashPos       int
 }
 
-func New(cat Catalog, search Searcher, bundle *i18n.Bundle, defaultLocale string, userID int64, posterDir string, authStore Authenticator, cookieSecure bool) (*Server, error) {
+func New(cat Catalog, search Searcher, settingsStore SettingsStore, bundle *i18n.Bundle, defaultLocale string, userID int64, posterDir string, authStore Authenticator, cookieSecure bool) (*Server, error) {
 	tpl, err := template.New("").Funcs(template.FuncMap{
 		// pct devolve a largura relativa de uma barra de estatística.
 		"pct": func(n, max int) int {
@@ -198,6 +216,7 @@ func New(cat Catalog, search Searcher, bundle *i18n.Bundle, defaultLocale string
 		auth:          authStore,
 		cookieSecure:  cookieSecure,
 		loginLimiter:  auth.NewLoginLimiter(5, 15*time.Minute),
+		cfg:           settingsStore,
 		tpl:           tpl,
 	}, nil
 }
@@ -226,6 +245,7 @@ func (s *Server) Routes() http.Handler {
 	app.HandleFunc("POST /settings/password", s.changePassword)
 	app.HandleFunc("POST /settings/users", s.createUser)
 	app.HandleFunc("POST /settings/users/{id}/password", s.resetUserPassword)
+	app.HandleFunc("POST /settings/tmdb", s.saveTMDBKey)
 
 	root := http.NewServeMux()
 	root.HandleFunc("GET /lang/{code}", s.setLang)
@@ -794,6 +814,8 @@ func (s *Server) flashFromQuery(locale string, r *http.Request) (string, int64, 
 		return s.bundle.T(locale, "flash.password_changed"), 0, "", 0
 	case "user_created":
 		return s.bundle.T(locale, "flash.user_created"), 0, "", 0
+	case "tmdb":
+		return s.bundle.T(locale, "flash.tmdb_saved"), 0, "", 0
 	case "restored":
 		return s.bundle.T(locale, "flash.restored"), 0, "", 0
 	case "removed":
@@ -997,6 +1019,12 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 			slog.Error("list users", "error", err)
 		}
 		data.Users = users
+		if s.cfg != nil {
+			if key, err := s.cfg.Get(r.Context(), tmdbKeyName); err == nil && key != "" {
+				data.TMDBConfigured = true
+				data.TMDBHint = maskKey(key)
+			}
+		}
 	}
 	s.render(w, "settings", data)
 }
@@ -1085,6 +1113,50 @@ func (s *Server) resetUserPassword(w http.ResponseWriter, r *http.Request) {
 		slog.Error("reset password", "error", err)
 		s.renderSettingsError(w, r, locale, s.bundle.T(locale, "err.generic"))
 	}
+}
+
+// saveTMDBKey valida a chave contra o TMDB antes de gravar. A chave nunca é
+// exibida nem registrada em log.
+func (s *Server) saveTMDBKey(w http.ResponseWriter, r *http.Request) {
+	if s.auth == nil || !s.requireAdmin(w, r) {
+		return
+	}
+	locale := s.locale(r)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, s.bundle.T(locale, "err.form"), http.StatusBadRequest)
+		return
+	}
+	key := strings.TrimSpace(r.FormValue("key"))
+
+	if key != "" {
+		// Valida antes de gravar: chave errada tem que doer agora, não na
+		// primeira busca.
+		probe := tmdb.New(key)
+		if _, err := probe.Search(r.Context(), "matrix", 0); err != nil {
+			slog.Warn("chave do TMDB rejeitada", "error", err)
+			s.renderSettingsError(w, r, locale, s.bundle.T(locale, "settings.tmdb_invalid"))
+			return
+		}
+	}
+	if s.cfg != nil {
+		if err := s.cfg.Set(r.Context(), tmdbKeyName, key); err != nil {
+			slog.Error("save tmdb key", "error", err)
+			s.renderSettingsError(w, r, locale, s.bundle.T(locale, "err.generic"))
+			return
+		}
+	}
+	if setter, ok := s.search.(KeySetter); ok {
+		setter.SetKey(key)
+	}
+	http.Redirect(w, r, "/settings?flash=tmdb", http.StatusSeeOther)
+}
+
+// maskKey mostra só os 4 últimos dígitos.
+func maskKey(key string) string {
+	if len(key) <= 4 {
+		return "••••"
+	}
+	return "••••" + key[len(key)-4:]
 }
 
 // requireAdmin bloqueia quem não é admin. Responde 403 e devolve false.

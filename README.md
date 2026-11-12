@@ -29,10 +29,20 @@ O serviço `sync` roda `vaultsync --watch --index` com o vault em `${VAULT_PATH}
 (padrão `/opt/data/sync/Filmes`). Pôsteres são servidos em `/posters/` a partir
 de `POSTER_DIR` (no compose, o diretório do vault montado como read-only).
 
+## Configuração em runtime
+
+Login, contas e a chave do TMDB são editados em **`/settings`** (só admin).
+A chave fica na tabela `settings`, não no ambiente.
+
+`TMDB_API_KEY` no `.env` serve só de **bootstrap**: no primeiro start, se o
+banco ainda não tem chave, o valor do ambiente é copiado para lá. Depois disso,
+quem manda é o banco — trocar a chave pela tela não exige redeploy. O mesmo vale
+para o `ADMIN_USER`, que é promovido a admin a cada start.
+
 ## Deploy (VPS, IP + porta)
 
 ```bash
-cp .env.example .env   # APP_PORT, ADMIN_PASSWORD, TMDB_API_KEY...
+cp .env.example .env   # APP_PORT, ADMIN_PASSWORD...
 docker compose up -d --build
 ```
 
