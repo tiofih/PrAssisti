@@ -117,3 +117,85 @@ VALUES (1, $1, 1, 1, now())`, id); err != nil {
 		t.Fatalf("episódios deveriam ter sido regravados: %+v", seasons)
 	}
 }
+
+func TestSetEpisodeWatchedAgainstPostgres(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'dono')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	store := NewStore(pool)
+	id, err := store.CreateSeries(ctx, 1, SeriesInput{
+		TMDBID: 1, Title: "Série", Seasons: []Season{
+			{Number: 1, EpisodeCount: 2, Episodes: []Episode{
+				{Season: 1, Number: 1, Name: "Um"}, {Season: 1, Number: 2, Name: "Dois"},
+			}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateSeries: %v", err)
+	}
+
+	// marcar, remarcar (idempotente) e desmarcar
+	for i := 0; i < 2; i++ {
+		if err := store.SetEpisodeWatched(ctx, 1, id, 1, 1, true); err != nil {
+			t.Fatalf("marcar: %v", err)
+		}
+	}
+	seasons, err := store.Seasons(ctx, 1, id)
+	if err != nil {
+		t.Fatalf("Seasons: %v", err)
+	}
+	if !seasons[0].Episodes[0].Watched || seasons[0].Episodes[1].Watched {
+		t.Fatalf("estado dos episódios = %+v", seasons[0].Episodes)
+	}
+
+	// outro usuário não herda a marcação
+	if err := store.SetEpisodeWatched(ctx, 1, id, 1, 2, true); err != nil {
+		t.Fatalf("marcar 2: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (2, 'outro')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+	other, _ := store.Seasons(ctx, 2, id)
+	for _, se := range other {
+		for _, ep := range se.Episodes {
+			if ep.Watched {
+				t.Fatalf("marcação vazou para outro usuário")
+			}
+		}
+	}
+
+	if err := store.SetEpisodeWatched(ctx, 1, id, 1, 1, false); err != nil {
+		t.Fatalf("desmarcar: %v", err)
+	}
+	seasons, _ = store.Seasons(ctx, 1, id)
+	if seasons[0].Episodes[0].Watched {
+		t.Fatalf("episódio 1 deveria estar desmarcado")
+	}
+	if !seasons[0].Episodes[1].Watched {
+		t.Fatalf("episódio 2 deveria continuar marcado")
+	}
+}

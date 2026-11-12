@@ -676,5 +676,17 @@
   },
   "series.watched": {
     "other": "watched"
+  },
+  "series.progress": {
+    "other": "Series progress:"
+  },
+  "series.next": {
+    "other": "next"
+  },
+  "series.mark_watched": {
+    "other": "Mark as watched"
+  },
+  "series.mark_unwatched": {
+    "other": "Unmark"
   }
 }

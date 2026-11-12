@@ -49,6 +49,7 @@ type Catalog interface {
 	DeleteList(ctx context.Context, userID, listID int64) error
 	CreateSeries(ctx context.Context, userID int64, in catalog.SeriesInput) (int64, error)
 	Seasons(ctx context.Context, userID, seriesID int64) ([]catalog.Season, error)
+	SetEpisodeWatched(ctx context.Context, userID, seriesID int64, season, number int, watched bool) error
 	AddToList(ctx context.Context, userID, listID, movieID int64) error
 	RemoveFromList(ctx context.Context, userID, listID, movieID int64) error
 	Stats(ctx context.Context, userID int64) (catalog.Stats, error)
@@ -176,19 +177,23 @@ type pageData struct {
 	MaxKind   int
 	MaxRating int
 
-	Movie      catalog.Movie
-	Seasons    []catalog.Season
-	TVResults  []tmdb.TVShow
-	SearchType string
-	QueueKind  string
-	Preview    *previewData
-	AllTags    []string
-	Review     template.HTML // resenha em Markdown já convertida
-	Form       catalog.MovieInput
-	Results    []tmdb.Movie
-	Query      string
-	Error      string
-	Statuses   []string
+	Movie        catalog.Movie
+	Seasons      []catalog.Season
+	WatchedCount int
+	EpisodeCount int
+	NextEpisode  *catalog.Episode
+	ProgressPct  int
+	TVResults    []tmdb.TVShow
+	SearchType   string
+	QueueKind    string
+	Preview      *previewData
+	AllTags      []string
+	Review       template.HTML // resenha em Markdown já convertida
+	Form         catalog.MovieInput
+	Results      []tmdb.Movie
+	Query        string
+	Error        string
+	Statuses     []string
 
 	Lists          []catalog.List
 	List           catalog.List
@@ -260,6 +265,7 @@ func (s *Server) Routes() http.Handler {
 	app.HandleFunc("POST /queue/{id}/move", s.moveQueue)
 	app.HandleFunc("POST /queue/{id}/restore", s.restoreQueueItem)
 	app.HandleFunc("POST /queue/reorder", s.reorderQueue)
+	app.HandleFunc("POST /movies/{id}/episodes", s.toggleEpisode)
 	app.HandleFunc("POST /movies/{id}/tags", s.addTag)
 	app.HandleFunc("POST /movies/{id}/tags/remove", s.removeTag)
 	app.HandleFunc("GET /stats", s.stats)
@@ -1050,31 +1056,51 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		slog.Warn("list lists", "error", err)
 	}
-	var seasons []catalog.Season
+	var (
+		seasons []catalog.Season
+		watched int
+		total   int
+		nextEp  *catalog.Episode
+	)
 	if movie.MediaType == catalog.MediaSeries {
 		seasons, err = s.cat.Seasons(r.Context(), s.userIDFor(r), id)
 		if err != nil {
 			slog.Error("seasons", "error", err)
 		}
+		for si := range seasons {
+			for ei := range seasons[si].Episodes {
+				ep := &seasons[si].Episodes[ei]
+				total++
+				if ep.Watched {
+					watched++
+				} else if nextEp == nil {
+					nextEp = ep
+				}
+			}
+		}
 	}
 	flash, undo, kind, position := s.flashFromQuery(locale, r)
 	s.render(w, "movie", pageData{
-		T:         s.bundle.Func(locale),
-		Locale:    locale,
-		UserID:    s.userIDFor(r),
-		Title:     movie.Title,
-		Nav:       "movies",
-		Movie:     movie,
-		Seasons:   seasons,
-		QueueKind: queueKind,
-		AllTags:   allTags,
-		Lists:     lists,
-		Review:    template.HTML(markdown.RenderHTML(movie.Review)), //nolint:gosec // HTML já sanitizado pelo goldmark
-		Statuses:  catalog.Statuses(),
-		Flash:     flash,
-		FlashUndo: undo,
-		FlashKind: kind,
-		FlashPos:  position,
+		T:            s.bundle.Func(locale),
+		Locale:       locale,
+		UserID:       s.userIDFor(r),
+		Title:        movie.Title,
+		Nav:          "movies",
+		Movie:        movie,
+		Seasons:      seasons,
+		WatchedCount: watched,
+		EpisodeCount: total,
+		NextEpisode:  nextEp,
+		ProgressPct:  percent(watched, total),
+		QueueKind:    queueKind,
+		AllTags:      allTags,
+		Lists:        lists,
+		Review:       template.HTML(markdown.RenderHTML(movie.Review)), //nolint:gosec // HTML já sanitizado pelo goldmark
+		Statuses:     catalog.Statuses(),
+		Flash:        flash,
+		FlashUndo:    undo,
+		FlashKind:    kind,
+		FlashPos:     position,
 	})
 }
 
@@ -1500,6 +1526,41 @@ func (s *Server) renderSettingsError(w http.ResponseWriter, r *http.Request, loc
 		CurrentUser: s.currentUser(r),
 		Error:       msg,
 	})
+}
+
+// toggleEpisode marca ou desmarca um episódio e volta para a temporada dele.
+func (s *Server) toggleEpisode(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	locale := s.locale(r)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, s.bundle.T(locale, "err.form"), http.StatusBadRequest)
+		return
+	}
+	season, err1 := strconv.Atoi(r.FormValue("season"))
+	number, err2 := strconv.Atoi(r.FormValue("number"))
+	if err1 != nil || err2 != nil || season <= 0 || number <= 0 {
+		http.Error(w, s.bundle.T(locale, "err.form"), http.StatusBadRequest)
+		return
+	}
+	watched := r.FormValue("watched") == "1"
+	if err := s.cat.SetEpisodeWatched(r.Context(), s.userIDFor(r), id, season, number, watched); err != nil {
+		slog.Error("toggle episode", "error", err)
+		http.Error(w, s.bundle.T(locale, "err.generic"), http.StatusBadGateway)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/movies/%d#season-%d", id, season), http.StatusSeeOther)
+}
+
+// percent arredonda para cima para a barra não parecer vazia com 1 de 10.
+func percent(part, total int) int {
+	if total <= 0 || part <= 0 {
+		return 0
+	}
+	return (part*100 + total - 1) / total
 }
 
 // createFromTV busca a série no TMDB, traz temporadas/episódios e grava.
