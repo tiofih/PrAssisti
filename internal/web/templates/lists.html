@@ -1,0 +1,47 @@
+{{define "lists"}}
+<!doctype html>
+<html lang="{{.Locale}}">
+<head>
+{{template "head" .}}
+</head>
+<body>
+{{template "nav" .}}
+<main class="page" id="main">
+  {{template "flash" .}}
+  <div class="page-head">
+    <div>
+      <h1>{{call .T "lists.title"}}</h1>
+      <p>{{call .T "lists.subtitle"}}</p>
+    </div>
+  </div>
+
+  <form class="toolbar" method="post" action="/lists">
+    <div class="field">
+      <label for="list-name">{{call .T "lists.new"}}</label>
+      <input id="list-name" name="name" placeholder="{{call .T "lists.name_ph"}}" autocomplete="off" required>
+    </div>
+    <button type="submit" class="btn--primary">{{call .T "lists.create"}}</button>
+  </form>
+
+  {{if .Lists}}
+    <ul class="list-index">
+      {{range .Lists}}
+        <li>
+          <a class="list-index__item" href="/lists/{{.ID}}">
+            <span class="list-index__name">{{.Name}}</span>
+            <span class="list-index__count">{{.Count}} {{call $.T "lists.items"}}</span>
+          </a>
+        </li>
+      {{end}}
+    </ul>
+  {{else}}
+    <div class="empty-state">
+      <h2>{{call .T "lists.empty_title"}}</h2>
+      <p>{{call .T "lists.empty"}}</p>
+    </div>
+  {{end}}
+</main>
+{{template "foot" .}}
+</body>
+</html>
+{{end}}

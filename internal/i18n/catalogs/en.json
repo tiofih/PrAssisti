@@ -285,7 +285,7 @@
     "other": "Poster for"
   },
   "status.planned": {
-    "other": "Planned"
+    "other": "To watch"
   },
   "status.watching": {
     "other": "Watching"
@@ -583,5 +583,71 @@
   },
   "queue.remove_from": {
     "other": "Remove from queue"
+  },
+  "lists.title": {
+    "other": "Lists"
+  },
+  "lists.subtitle": {
+    "other": "Your own cuts of the library: childhood, christmas, comfort watch."
+  },
+  "lists.new": {
+    "other": "New list"
+  },
+  "lists.name_ph": {
+    "other": "e.g. Comfort watch"
+  },
+  "lists.create": {
+    "other": "Create list"
+  },
+  "lists.items": {
+    "other": "movies"
+  },
+  "lists.empty_title": {
+    "other": "No lists yet"
+  },
+  "lists.empty": {
+    "other": "Lists are your curated cuts — not to be confused with the library, which is everything."
+  },
+  "lists.empty_items_title": {
+    "other": "Empty list"
+  },
+  "lists.empty_items": {
+    "other": "Open a movie from the library and add it to this list."
+  },
+  "lists.rename": {
+    "other": "List name"
+  },
+  "lists.rename_save": {
+    "other": "Rename"
+  },
+  "lists.delete": {
+    "other": "Delete list"
+  },
+  "lists.confirm_delete": {
+    "other": "Delete this list? The movies stay in your library."
+  },
+  "lists.remove_item": {
+    "other": "Remove from list"
+  },
+  "lists.add_to": {
+    "other": "Add to a list"
+  },
+  "lists.pick": {
+    "other": "List"
+  },
+  "lists.add": {
+    "other": "Add"
+  },
+  "lists.name_required": {
+    "other": "Give the list a name."
+  },
+  "flash.list_added": {
+    "other": "Added to the list."
+  },
+  "flash.list_renamed": {
+    "other": "List renamed."
+  },
+  "flash.list_deleted": {
+    "other": "List deleted."
   }
 }

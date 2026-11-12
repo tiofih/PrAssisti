@@ -1,0 +1,65 @@
+{{define "list"}}
+<!doctype html>
+<html lang="{{.Locale}}">
+<head>
+{{template "head" .}}
+</head>
+<body>
+{{template "nav" .}}
+<main class="page" id="main">
+  {{template "flash" .}}
+  <div class="page-head">
+    <div>
+      <p class="eyebrow"><a href="/lists">{{call .T "lists.title"}}</a></p>
+      <h1>{{.List.Name}}</h1>
+      <p>{{.List.Count}} {{call .T "lists.items"}}</p>
+    </div>
+  </div>
+
+  <div class="list-tools">
+    <form class="inline-rename" method="post" action="/lists/{{.List.ID}}/rename">
+      <div class="field">
+        <label for="l-name">{{call .T "lists.rename"}}</label>
+        <input id="l-name" name="name" value="{{.List.Name}}" required>
+      </div>
+      <button type="submit" class="ghost">{{call .T "lists.rename_save"}}</button>
+    </form>
+    <form method="post" action="/lists/{{.List.ID}}/delete" onsubmit="return confirm('{{call .T "lists.confirm_delete"}}')">
+      <button type="submit" class="danger">{{call .T "lists.delete"}}</button>
+    </form>
+  </div>
+
+  {{if .List.Items}}
+    <ol class="queue__list">
+      {{range $i, $item := .List.Items}}
+        <li class="queue__row">
+          <span class="queue__pos" aria-hidden="true">{{add $i 1}}</span>
+          {{if $item.Poster}}
+            <img class="queue__thumb" src="{{$item.Poster}}" alt="" loading="lazy" aria-hidden="true">
+          {{else}}
+            <div class="queue__thumb" aria-hidden="true"></div>
+          {{end}}
+          <a class="queue__title" href="/movies/{{$item.ID}}">
+            {{$item.Title}}
+            {{if $item.Year}}<span>{{$item.Year}}</span>{{end}}
+          </a>
+          <div class="queue__actions">
+            <form method="post" action="/lists/{{$.List.ID}}/movies/{{$item.ID}}/remove">
+              <button type="submit" class="remove" title="{{call $.T "lists.remove_item"}}" aria-label="{{call $.T "lists.remove_item"}}"><span class="remove__label">{{call $.T "lists.remove_item"}}</span><span class="remove__glyph" aria-hidden="true">✕</span></button>
+            </form>
+          </div>
+        </li>
+      {{end}}
+    </ol>
+  {{else}}
+    <div class="empty-state">
+      <h2>{{call .T "lists.empty_items_title"}}</h2>
+      <p>{{call .T "lists.empty_items"}}</p>
+      <a class="btn" href="/movies">{{call .T "queue.empty_cta"}}</a>
+    </div>
+  {{end}}
+</main>
+{{template "foot" .}}
+</body>
+</html>
+{{end}}

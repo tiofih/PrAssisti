@@ -877,6 +877,45 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
   border: 0;
 }
 
+/* ---------- listas ---------- */
+
+.list-index { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.list-index__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-lg);
+  text-decoration: none;
+}
+.list-index__item:hover { border-color: var(--accent); text-decoration: none; }
+.list-index__name { font-family: var(--serif); font-size: var(--step-1); }
+.list-index__count { font-size: var(--step--1); color: var(--faint); font-variant-numeric: tabular-nums; }
+
+.list-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: end;
+  margin-bottom: 1.25rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--line-soft);
+}
+@media (max-width: 640px) {
+  .list-tools { grid-template-columns: 1fr; }
+}
+.inline-rename {
+  display: flex;
+  gap: 0.5rem;
+  align-items: end;
+  min-width: 0;
+}
+.inline-rename .field { flex: 1 1 auto; min-width: 0; }
+.inline-rename button { flex: none; }
+
 /* ---------- tags ---------- */
 
 .tag-list {
