@@ -472,8 +472,11 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 	if p, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && p > 0 {
 		page = p
 	}
-	filter.Limit = catalog.DefaultLimit
-	filter.Offset = (page - 1) * filter.Limit
+	// Pede uma linha a mais que a página: a linha extra é a sonda que revela
+	// se existe próxima página, sem precisar de COUNT.
+	perPage := catalog.DefaultLimit
+	filter.Limit = perPage + 1
+	filter.Offset = (page - 1) * perPage
 
 	movies, err := s.cat.List(r.Context(), locale, s.userIDFor(r), filter)
 	if err != nil {
@@ -481,10 +484,9 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, s.bundle.T(locale, "err.list_movies"), http.StatusBadGateway)
 		return
 	}
-	// uma linha extra revela se existe próxima página sem COUNT.
-	hasNext := len(movies) > filter.Limit
+	hasNext := len(movies) > perPage
 	if hasNext {
-		movies = movies[:filter.Limit]
+		movies = movies[:perPage]
 	}
 	for i := range movies {
 		movies[i].Poster = posterURL(movies[i].Poster)
@@ -499,6 +501,7 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 		slog.Warn("list tags", "error", err)
 	}
 	norm := filter.Normalize()
+	norm.Limit = perPage
 	data := pageData{
 		T:                 s.bundle.Func(locale),
 		Locale:            locale,
@@ -525,6 +528,11 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 	}
 	if data.HasNext {
 		data.NextURL = pageURL(r, page+1)
+	}
+	// Fragmento: só os cards, para a rolagem infinita anexar sem recarregar.
+	if r.URL.Query().Get("fragment") == "1" {
+		s.render(w, "movie-cards", data)
+		return
 	}
 	s.render(w, "movies", data)
 }

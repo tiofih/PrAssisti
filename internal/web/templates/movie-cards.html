@@ -1,0 +1,31 @@
+{{define "movie-cards"}}
+  {{if .Movies}}
+    <div class="grid">
+      {{range .Movies}}
+        <a class="card" href="/movies/{{.ID}}">
+          <div class="card__art">
+            {{if .Poster}}
+              <img src="{{.Poster}}" alt="" loading="lazy" aria-hidden="true">
+            {{else}}
+              <div class="card__fallback" aria-hidden="true">{{printf "%.1s" .Title}}</div>
+            {{end}}
+          </div>
+          <div class="card__body">
+            <h2 class="card__title">{{.Title}}</h2>
+            <span class="card__meta">
+              {{if .Year}}{{.Year}}{{end}}{{if .Runtime}} · {{.Runtime}} min{{end}}{{if .Rating}} · <span class="rating">{{.Rating}}/10</span>{{end}}
+            </span>
+            {{if .Status}}<span class="card__status card__status--{{.Status}}">{{call $.T (printf "status.%s" .Status)}}</span>{{end}}
+          </div>
+        </a>
+      {{end}}
+    </div>
+    {{if .HasNext}}<div id="scroll-sentinel" data-next="{{.NextURL}}" aria-hidden="true"></div>{{end}}
+  {{else}}
+    <div class="empty-state">
+      <h2>{{call .T "movies.empty_title"}}</h2>
+      <p>{{call .T "movies.empty"}}</p>
+      <a class="btn btn--primary" href="/movies/new">{{call .T "movies.empty_cta"}}</a>
+    </div>
+  {{end}}
+{{end}}
