@@ -454,5 +454,53 @@
   },
   "filter.tag_ph": {
     "other": "ex.: sessão da tarde"
+  },
+  "nav.settings": {
+    "other": "Configurações"
+  },
+  "settings.title": {
+    "other": "Configurações"
+  },
+  "settings.subtitle": {
+    "other": "Sua conta e o que mais precisa ser ajustado."
+  },
+  "settings.account": {
+    "other": "Sua conta"
+  },
+  "settings.username": {
+    "other": "Usuário"
+  },
+  "settings.admin": {
+    "other": "admin"
+  },
+  "settings.password": {
+    "other": "Senha"
+  },
+  "settings.password_current": {
+    "other": "Senha atual"
+  },
+  "settings.password_new": {
+    "other": "Nova senha"
+  },
+  "settings.password_confirm": {
+    "other": "Repita a nova senha"
+  },
+  "settings.password_hint": {
+    "other": "Mínimo de 8 caracteres."
+  },
+  "settings.password_save": {
+    "other": "Trocar senha"
+  },
+  "settings.password_wrong": {
+    "other": "Senha atual incorreta."
+  },
+  "settings.password_short": {
+    "other": "A nova senha precisa de pelo menos 8 caracteres."
+  },
+  "settings.password_mismatch": {
+    "other": "As senhas novas não conferem."
+  },
+  "flash.password_changed": {
+    "other": "Senha alterada."
   }
 }

@@ -134,3 +134,69 @@ func (s *Store) HasPassword(ctx context.Context, username string) (bool, error) 
 	}
 	return hash != nil && *hash != "", nil
 }
+
+// User é quem está autenticado na sessão atual.
+type User struct {
+	ID       int64
+	Username string
+	IsAdmin  bool
+}
+
+// ErrWeakPassword recusa senha curta demais.
+var ErrWeakPassword = errors.New("senha muito curta")
+
+// MinPasswordLength é o mínimo aceito ao trocar senha.
+const MinPasswordLength = 8
+
+// User carrega o usuário pelo id.
+func (s *Store) User(ctx context.Context, id int64) (User, error) {
+	var u User
+	err := s.pool.QueryRow(ctx, `SELECT id, username, is_admin FROM users WHERE id = $1`, id).
+		Scan(&u.ID, &u.Username, &u.IsAdmin)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, ErrInvalidSession
+	}
+	if err != nil {
+		return User{}, fmt.Errorf("load user: %w", err)
+	}
+	return u, nil
+}
+
+// ChangePassword troca a senha conferindo a atual.
+func (s *Store) ChangePassword(ctx context.Context, userID int64, current, next string) error {
+	if len(next) < MinPasswordLength {
+		return ErrWeakPassword
+	}
+	var hash *string
+	err := s.pool.QueryRow(ctx, `SELECT password_hash FROM users WHERE id = $1`, userID).Scan(&hash)
+	if errors.Is(err, pgx.ErrNoRows) || hash == nil || *hash == "" {
+		return ErrInvalidCredentials
+	}
+	if err != nil {
+		return fmt.Errorf("load hash: %w", err)
+	}
+	if bcrypt.CompareHashAndPassword([]byte(*hash), []byte(current)) != nil {
+		return ErrInvalidCredentials
+	}
+	newHash, err := bcrypt.GenerateFromPassword([]byte(next), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE users SET password_hash = $2 WHERE id = $1`, userID, string(newHash)); err != nil {
+		return fmt.Errorf("update password: %w", err)
+	}
+	return nil
+}
+
+// EnsureAdmin garante que o usuário de bootstrap seja admin. Sem isso, quem
+// já existia antes da coluna is_admin nunca é promovido.
+func (s *Store) EnsureAdmin(ctx context.Context, username string) error {
+	if username == "" {
+		return nil
+	}
+	_, err := s.pool.Exec(ctx, `UPDATE users SET is_admin = true WHERE username = $1 AND NOT is_admin`, username)
+	if err != nil {
+		return fmt.Errorf("ensure admin: %w", err)
+	}
+	return nil
+}

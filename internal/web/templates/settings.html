@@ -1,0 +1,55 @@
+{{define "settings"}}
+<!doctype html>
+<html lang="{{.Locale}}">
+<head>
+{{template "head" .}}
+</head>
+<body>
+{{template "nav" .}}
+<main class="page" id="main">
+  {{template "flash" .}}
+  <div class="page-head">
+    <div>
+      <h1>{{call .T "settings.title"}}</h1>
+      <p>{{call .T "settings.subtitle"}}</p>
+    </div>
+  </div>
+
+  {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
+
+  <section class="panel" aria-labelledby="account-title">
+    <h2 id="account-title">{{call .T "settings.account"}}</h2>
+    <dl class="settings-list">
+      <dt>{{call .T "settings.username"}}</dt>
+      <dd>{{.CurrentUser.Username}}{{if .CurrentUser.IsAdmin}} <span class="badge">{{call .T "settings.admin"}}</span>{{end}}</dd>
+    </dl>
+  </section>
+
+  <section class="panel" aria-labelledby="password-title">
+    <h2 id="password-title">{{call .T "settings.password"}}</h2>
+    <form method="post" action="/settings/password">
+      <div class="field">
+        <label for="p-current">{{call .T "settings.password_current"}}</label>
+        <input id="p-current" name="current" type="password" autocomplete="current-password" required>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="p-new">{{call .T "settings.password_new"}}</label>
+          <input id="p-new" name="new" type="password" autocomplete="new-password" minlength="8" required>
+          <span class="field__hint">{{call .T "settings.password_hint"}}</span>
+        </div>
+        <div class="field">
+          <label for="p-confirm">{{call .T "settings.password_confirm"}}</label>
+          <input id="p-confirm" name="confirm" type="password" autocomplete="new-password" minlength="8" required>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn--primary">{{call .T "settings.password_save"}}</button>
+      </div>
+    </form>
+  </section>
+</main>
+{{template "foot" .}}
+</body>
+</html>
+{{end}}

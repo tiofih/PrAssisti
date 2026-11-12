@@ -47,6 +47,8 @@ type Authenticator interface {
 	Authenticate(ctx context.Context, username, password string) (int64, error)
 	CreateSession(ctx context.Context, userID int64) (string, error)
 	UserForSession(ctx context.Context, token string) (int64, error)
+	User(ctx context.Context, id int64) (auth.User, error)
+	ChangePassword(ctx context.Context, userID int64, current, next string) error
 	DeleteSession(ctx context.Context, token string) error
 }
 
@@ -88,7 +90,10 @@ const sessionCookie = "prassisti_session"
 
 type ctxKey int
 
-const userIDKey ctxKey = 1
+const (
+	userIDKey ctxKey = 1
+	userKey   ctxKey = 2
+)
 
 // sortOption é uma opção de ordenação. Ícone e URL são montados no servidor
 // para o controle funcionar sem JS (são links, não um select).
@@ -147,10 +152,11 @@ type pageData struct {
 	Error    string
 	Statuses []string
 
-	Flash     string
-	FlashUndo int64
-	FlashKind string
-	FlashPos  int
+	CurrentUser auth.User
+	Flash       string
+	FlashUndo   int64
+	FlashKind   string
+	FlashPos    int
 }
 
 func New(cat Catalog, search Searcher, bundle *i18n.Bundle, defaultLocale string, userID int64, posterDir string, authStore Authenticator, cookieSecure bool) (*Server, error) {
@@ -212,6 +218,8 @@ func (s *Server) Routes() http.Handler {
 	app.HandleFunc("POST /movies/{id}/tags", s.addTag)
 	app.HandleFunc("POST /movies/{id}/tags/remove", s.removeTag)
 	app.HandleFunc("GET /stats", s.stats)
+	app.HandleFunc("GET /settings", s.settings)
+	app.HandleFunc("POST /settings/password", s.changePassword)
 
 	root := http.NewServeMux()
 	root.HandleFunc("GET /lang/{code}", s.setLang)
@@ -292,7 +300,11 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if c, err := r.Cookie(sessionCookie); err == nil {
 			if uid, err := s.auth.UserForSession(r.Context(), c.Value); err == nil {
-				next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userIDKey, uid)))
+				ctx := context.WithValue(r.Context(), userIDKey, uid)
+				if user, err := s.auth.User(ctx, uid); err == nil {
+					ctx = context.WithValue(ctx, userKey, user)
+				}
+				next.ServeHTTP(w, r.WithContext(ctx))
 				return
 			}
 		}
@@ -382,6 +394,20 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1})
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
+
+// currentUser devolve quem está logado. Sem autenticação configurada (modo
+// single-user), devolve um admin — não há ninguém a restringir.
+func (s *Server) currentUser(r *http.Request) auth.User {
+	if u, ok := r.Context().Value(userKey).(auth.User); ok {
+		return u
+	}
+	if s.auth == nil {
+		return auth.User{ID: s.userID, Username: "", IsAdmin: true}
+	}
+	return auth.User{ID: s.userIDFor(r)}
+}
+
+func (s *Server) isAdmin(r *http.Request) bool { return s.currentUser(r).IsAdmin }
 
 func (s *Server) userIDFor(r *http.Request) int64 {
 	if uid, ok := r.Context().Value(userIDKey).(int64); ok {
@@ -760,6 +786,8 @@ func (s *Server) flashFromQuery(locale string, r *http.Request) (string, int64, 
 		return s.bundle.T(locale, "flash.added"), 0, "", 0
 	case "tagged":
 		return s.bundle.T(locale, "flash.tagged"), 0, "", 0
+	case "password":
+		return s.bundle.T(locale, "flash.password_changed"), 0, "", 0
 	case "restored":
 		return s.bundle.T(locale, "flash.restored"), 0, "", 0
 	case "removed":
@@ -941,6 +969,67 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		FlashUndo: undo,
 		FlashKind: kind,
 		FlashPos:  position,
+	})
+}
+
+// settings mostra a conta atual. Blocos de administração entram depois.
+func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
+	locale := s.locale(r)
+	flash, _, _, _ := s.flashFromQuery(locale, r)
+	s.render(w, "settings", pageData{
+		T:           s.bundle.Func(locale),
+		Locale:      locale,
+		UserID:      s.userIDFor(r),
+		Title:       s.bundle.T(locale, "settings.title"),
+		Nav:         "settings",
+		CurrentUser: s.currentUser(r),
+		Flash:       flash,
+	})
+}
+
+// changePassword troca a senha do próprio usuário.
+func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
+	locale := s.locale(r)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, s.bundle.T(locale, "err.form"), http.StatusBadRequest)
+		return
+	}
+	current := r.FormValue("current")
+	next := r.FormValue("new")
+	if next != r.FormValue("confirm") {
+		s.renderSettingsError(w, r, locale, s.bundle.T(locale, "settings.password_mismatch"))
+		return
+	}
+	if len(next) < auth.MinPasswordLength {
+		s.renderSettingsError(w, r, locale, s.bundle.T(locale, "settings.password_short"))
+		return
+	}
+	if err := s.auth.ChangePassword(r.Context(), s.userIDFor(r), current, next); err != nil {
+		if errors.Is(err, auth.ErrInvalidCredentials) {
+			s.renderSettingsError(w, r, locale, s.bundle.T(locale, "settings.password_wrong"))
+			return
+		}
+		if errors.Is(err, auth.ErrWeakPassword) {
+			s.renderSettingsError(w, r, locale, s.bundle.T(locale, "settings.password_short"))
+			return
+		}
+		slog.Error("change password", "error", err)
+		s.renderSettingsError(w, r, locale, s.bundle.T(locale, "err.generic"))
+		return
+	}
+	http.Redirect(w, r, "/settings?flash=password", http.StatusSeeOther)
+}
+
+func (s *Server) renderSettingsError(w http.ResponseWriter, r *http.Request, locale, msg string) {
+	w.WriteHeader(http.StatusUnprocessableEntity)
+	s.render(w, "settings", pageData{
+		T:           s.bundle.Func(locale),
+		Locale:      locale,
+		UserID:      s.userIDFor(r),
+		Title:       s.bundle.T(locale, "settings.title"),
+		Nav:         "settings",
+		CurrentUser: s.currentUser(r),
+		Error:       msg,
 	})
 }
 

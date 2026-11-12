@@ -60,6 +60,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	// Promove o usuário de bootstrap: quem já existia antes de is_admin existir
+	// nunca seria admin, e sem admin ninguém entra nas configurações.
+	if err := authStore.EnsureAdmin(ctx, cfg.AdminUser); err != nil {
+		return err
+	}
 	if !hasPassword {
 		password := cfg.AdminPassword
 		if password == "" {
