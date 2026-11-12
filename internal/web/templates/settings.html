@@ -70,6 +70,22 @@
       </div>
     </form>
   </section>
+  <section class="panel" aria-labelledby="tmdb-title">
+    <h2 id="tmdb-title">{{call .T "settings.tmdb"}}</h2>
+    <p class="field__hint">
+      {{if .TMDBConfigured}}{{call .T "settings.tmdb_configured"}} <code>{{.TMDBHint}}</code>{{else}}{{call .T "settings.tmdb_missing"}}{{end}}
+    </p>
+    <form method="post" action="/settings/tmdb">
+      <div class="field">
+        <label for="tmdb-key">{{call .T "settings.tmdb_key"}}</label>
+        <input id="tmdb-key" name="key" type="password" autocomplete="off" placeholder="{{call .T "settings.tmdb_key_ph"}}">
+        <span class="field__hint">{{call .T "settings.tmdb_hint"}}</span>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn--primary">{{call .T "settings.tmdb_save"}}</button>
+      </div>
+    </form>
+  </section>
   {{end}}
 
   <section class="panel" aria-labelledby="password-title">

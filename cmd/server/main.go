@@ -17,6 +17,7 @@ import (
 	"github.com/tiofih/PrAssisti/internal/config"
 	"github.com/tiofih/PrAssisti/internal/db"
 	"github.com/tiofih/PrAssisti/internal/i18n"
+	"github.com/tiofih/PrAssisti/internal/settings"
 	"github.com/tiofih/PrAssisti/internal/tmdb"
 	"github.com/tiofih/PrAssisti/internal/web"
 )
@@ -76,12 +77,23 @@ func run() error {
 		}
 	}
 
-	var searcher web.Searcher
-	if cfg.TMDBAPIKey != "" {
-		searcher = tmdb.New(cfg.TMDBAPIKey)
+	// A chave do TMDB vive no banco; o env serve de bootstrap para quem já
+	// tinha TMDB_API_KEY configurada.
+	settingsStore := settings.NewStore(pool)
+	apiKey, err := settingsStore.Get(ctx, settings.TMDBKey)
+	if err != nil {
+		return err
 	}
+	if apiKey == "" && cfg.TMDBAPIKey != "" {
+		if err := settingsStore.Set(ctx, settings.TMDBKey, cfg.TMDBAPIKey); err != nil {
+			return err
+		}
+		apiKey = cfg.TMDBAPIKey
+		slog.Info("chave do TMDB importada do ambiente para o banco")
+	}
+	searcher := tmdb.NewSource(apiKey)
 
-	srv, err := web.New(store, searcher, bundle, cfg.DefaultLocale, userID, cfg.PosterDir, authStore, cfg.CookieSecure)
+	srv, err := web.New(store, searcher, settingsStore, bundle, cfg.DefaultLocale, userID, cfg.PosterDir, authStore, cfg.CookieSecure)
 	if err != nil {
 		return err
 	}

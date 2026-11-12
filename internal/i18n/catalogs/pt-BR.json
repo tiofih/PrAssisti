@@ -526,5 +526,32 @@
   },
   "flash.user_created": {
     "other": "Conta criada."
+  },
+  "settings.tmdb": {
+    "other": "TMDB"
+  },
+  "settings.tmdb_configured": {
+    "other": "Chave configurada:"
+  },
+  "settings.tmdb_missing": {
+    "other": "Nenhuma chave configurada — a busca de filmes fica desligada."
+  },
+  "settings.tmdb_key": {
+    "other": "Nova chave"
+  },
+  "settings.tmdb_key_ph": {
+    "other": "cole a api key do TMDB"
+  },
+  "settings.tmdb_hint": {
+    "other": "Deixe em branco para manter. Preencher com nada e salvar remove a chave."
+  },
+  "settings.tmdb_save": {
+    "other": "Salvar chave"
+  },
+  "settings.tmdb_invalid": {
+    "other": "O TMDB recusou essa chave."
+  },
+  "flash.tmdb_saved": {
+    "other": "Chave do TMDB atualizada."
   }
 }
