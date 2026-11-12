@@ -76,8 +76,21 @@
       {{if eq .Movie.MediaType "series"}}
         <section class="panel" aria-labelledby="seasons-title">
           <h2 id="seasons-title">{{call .T "series.seasons"}}</h2>
+
+          {{if .EpisodeCount}}
+            <div class="series-progress">
+              <div class="series-progress__bar" role="img" aria-label="{{call .T "series.progress"}} {{.WatchedCount}}/{{.EpisodeCount}}">
+                <span style="width: {{.ProgressPct}}%"></span>
+              </div>
+              <p class="series-progress__label">
+                {{.WatchedCount}}/{{.EpisodeCount}} {{call .T "series.episodes"}}
+                {{if .NextEpisode}} · {{call .T "series.next"}} T{{.NextEpisode.Season}}E{{.NextEpisode.Number}}{{if .NextEpisode.Name}} — {{.NextEpisode.Name}}{{end}}{{end}}
+              </p>
+            </div>
+          {{end}}
+
           {{range .Seasons}}
-            <details class="season"{{if eq .Number 1}} open{{end}}>
+            <details class="season" id="season-{{.Number}}"{{if eq .Number 1}} open{{end}}>
               <summary>
                 {{if .Name}}{{.Name}}{{else}}{{call $.T "series.seasons"}} {{.Number}}{{end}}
                 <span class="season__count">{{.EpisodeCount}} {{call $.T "series.episodes"}}</span>
@@ -85,11 +98,19 @@
               {{if .Episodes}}
                 <ol class="episodes">
                   {{range .Episodes}}
-                    <li class="episode{{if .Watched}} is-watched{{end}}">
+                    <li class="episode{{if .Watched}} is-watched{{end}}" id="ep-{{.Season}}-{{.Number}}">
+                      <form method="post" action="/movies/{{$.Movie.ID}}/episodes">
+                        <input type="hidden" name="season" value="{{.Season}}">
+                        <input type="hidden" name="number" value="{{.Number}}">
+                        <input type="hidden" name="watched" value="{{if .Watched}}0{{else}}1{{end}}">
+                        <button type="submit" class="episode__toggle{{if .Watched}} is-on{{end}}"
+                                aria-label="{{if .Watched}}{{call $.T "series.mark_unwatched"}}{{else}}{{call $.T "series.mark_watched"}}{{end}}: {{.Name}}">
+                          {{if .Watched}}✓{{else}}○{{end}}
+                        </button>
+                      </form>
                       <span class="episode__num" aria-hidden="true">{{.Number}}</span>
                       <span class="episode__name">{{.Name}}</span>
                       {{if .Runtime}}<span class="episode__runtime">{{.Runtime}} min</span>{{end}}
-                      {{if .Watched}}<span class="episode__watched">{{call $.T "series.watched"}}</span>{{end}}
                     </li>
                   {{end}}
                 </ol>

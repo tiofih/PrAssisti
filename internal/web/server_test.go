@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,37 +18,39 @@ import (
 )
 
 type fakeCatalog struct {
-	movies        []catalog.Movie
-	err           error
-	created       catalog.MovieInput
-	deleted       int64
-	state         catalog.UserState
-	current       []catalog.QueueItem
-	backup        []catalog.QueueItem
-	queued        int64
-	queueKind     string
-	inQueue       string
-	lists         []catalog.List
-	list          *catalog.List
-	createdList   string
-	createdSeries catalog.SeriesInput
-	seasons       []catalog.Season
-	removed       int64
-	removedKind   string
-	removedPos    int
-	restored      int64
-	restoredKind  string
-	restoredPos   int
-	order         []int64
-	orderKind     string
-	tagAdded      string
-	tagRemoved    string
-	tags          []string
-	movedDir      int
-	statData      catalog.Stats
-	genres        []string
-	lastFilter    catalog.Filter
-	existing      *catalog.Movie
+	movies         []catalog.Movie
+	err            error
+	created        catalog.MovieInput
+	deleted        int64
+	state          catalog.UserState
+	current        []catalog.QueueItem
+	backup         []catalog.QueueItem
+	queued         int64
+	queueKind      string
+	inQueue        string
+	lists          []catalog.List
+	list           *catalog.List
+	createdList    string
+	createdSeries  catalog.SeriesInput
+	episodeKey     string
+	episodeWatched bool
+	seasons        []catalog.Season
+	removed        int64
+	removedKind    string
+	removedPos     int
+	restored       int64
+	restoredKind   string
+	restoredPos    int
+	order          []int64
+	orderKind      string
+	tagAdded       string
+	tagRemoved     string
+	tags           []string
+	movedDir       int
+	statData       catalog.Stats
+	genres         []string
+	lastFilter     catalog.Filter
+	existing       *catalog.Movie
 }
 
 func (f *fakeCatalog) List(_ context.Context, _ string, _ int64, filter catalog.Filter) ([]catalog.Movie, error) {
@@ -87,6 +90,12 @@ func (f *fakeCatalog) CreateSeries(_ context.Context, _ int64, in catalog.Series
 
 func (f *fakeCatalog) Seasons(context.Context, int64, int64) ([]catalog.Season, error) {
 	return f.seasons, f.err
+}
+
+func (f *fakeCatalog) SetEpisodeWatched(_ context.Context, _ int64, _ int64, season, number int, watched bool) error {
+	f.episodeKey = fmt.Sprintf("%d-%d", season, number)
+	f.episodeWatched = watched
+	return f.err
 }
 
 func (f *fakeCatalog) AddToList(context.Context, int64, int64, int64) error { return f.err }
@@ -1737,5 +1746,76 @@ func TestMovieDetailHasNoSeasonsPanel(t *testing.T) {
 	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1", nil))
 	if strings.Contains(rec.Body.String(), `id="seasons-title"`) {
 		t.Fatalf("filme não pode ter painel de temporadas")
+	}
+}
+
+func TestSeriesProgressAndToggle(t *testing.T) {
+	fake := &fakeCatalog{
+		movies: []catalog.Movie{{ID: 1, Title: "A Casa do Dragão", MediaType: catalog.MediaSeries}},
+		seasons: []catalog.Season{{Number: 1, Name: "Temporada 1", EpisodeCount: 3, Episodes: []catalog.Episode{
+			{Season: 1, Number: 1, Name: "Herdeiros", Watched: true},
+			{Season: 1, Number: 2, Name: "A Princesa"},
+			{Season: 1, Number: 3, Name: "Segundo de Seu Nome"},
+		}}},
+	}
+	srv := newServer(t, fake)
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1", nil))
+	body := rec.Body.String()
+
+	if !strings.Contains(body, "1/3") {
+		t.Fatalf("progresso não exibido:\n%s", body)
+	}
+	// próximo episódio = primeiro não visto
+	if !strings.Contains(body, "T1E2") || !strings.Contains(body, "A Princesa") {
+		t.Fatalf("próximo episódio errado")
+	}
+	// ceil(1/3) = 34%: com 1 de 3 a barra não pode parecer vazia
+	if !strings.Contains(body, `width: 34%`) {
+		t.Fatalf("barra de progresso proporcional ausente")
+	}
+	if !strings.Contains(body, `id="season-1"`) {
+		t.Fatalf("temporada precisa de âncora para o redirect")
+	}
+
+	// marcar o episódio 2 como visto
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/movies/1/episodes",
+		strings.NewReader("season=1&number=2&watched=1"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	srv.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if fake.episodeKey != "1-2" || !fake.episodeWatched {
+		t.Fatalf("toggle = %q/%v", fake.episodeKey, fake.episodeWatched)
+	}
+	if loc := rec.Header().Get("Location"); !strings.Contains(loc, "#season-1") {
+		t.Fatalf("redirect deveria voltar para a temporada: %q", loc)
+	}
+
+	// desmarcar
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/movies/1/episodes",
+		strings.NewReader("season=1&number=1&watched=0"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	srv.Routes().ServeHTTP(rec, req)
+	if fake.episodeWatched {
+		t.Fatalf("desmarcar deveria gravar watched=false")
+	}
+}
+
+func TestEpisodeToggleRejectsBadParams(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, MediaType: catalog.MediaSeries}}})
+	for _, body := range []string{"season=1&number=0&watched=1", "season=x&number=1&watched=1"} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/movies/1/episodes", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		srv.Routes().ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("body %q: status = %d, want 400", body, rec.Code)
+		}
 	}
 }

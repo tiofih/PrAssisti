@@ -190,3 +190,26 @@ func dateOrNil(date string) any {
 
 // ErrNotSeries é devolvida ao pedir temporadas de algo que não é série.
 var ErrNotSeries = errors.New("não é uma série")
+
+// SetEpisodeWatched marca ou desmarca um episódio como visto.
+func (s *Store) SetEpisodeWatched(ctx context.Context, userID, seriesID int64, season, number int, watched bool) error {
+	if watched {
+		_, err := s.pool.Exec(ctx, `
+INSERT INTO user_episodes (user_id, series_id, season, number, watched_at)
+VALUES ($1, $2, $3, $4, now())
+ON CONFLICT (user_id, series_id, season, number) DO UPDATE SET watched_at = now()`,
+			userID, seriesID, season, number)
+		if err != nil {
+			return fmt.Errorf("watch episode: %w", err)
+		}
+		return nil
+	}
+	_, err := s.pool.Exec(ctx, `
+DELETE FROM user_episodes
+WHERE user_id = $1 AND series_id = $2 AND season = $3 AND number = $4`,
+		userID, seriesID, season, number)
+	if err != nil {
+		return fmt.Errorf("unwatch episode: %w", err)
+	}
+	return nil
+}

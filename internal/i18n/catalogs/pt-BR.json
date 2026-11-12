@@ -676,5 +676,17 @@
   },
   "series.watched": {
     "other": "visto"
+  },
+  "series.progress": {
+    "other": "Progresso da série:"
+  },
+  "series.next": {
+    "other": "próximo"
+  },
+  "series.mark_watched": {
+    "other": "Marcar como visto"
+  },
+  "series.mark_unwatched": {
+    "other": "Desmarcar"
   }
 }
