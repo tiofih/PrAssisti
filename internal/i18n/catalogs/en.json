@@ -553,5 +553,20 @@
   },
   "flash.tmdb_saved": {
     "other": "TMDB key updated."
+  },
+  "preview.eyebrow": {
+    "other": "TMDB"
+  },
+  "preview.not_saved": {
+    "other": "Not in your list yet — this is a preview."
+  },
+  "preview.back": {
+    "other": "Back to search"
+  },
+  "preview.unavailable_title": {
+    "other": "Could not load"
+  },
+  "err.tmdb": {
+    "other": "TMDB did not answer. Try again."
   }
 }

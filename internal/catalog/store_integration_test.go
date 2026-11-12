@@ -854,3 +854,50 @@ func TestTagFilterAgainstPostgres(t *testing.T) {
 		t.Fatalf("busca sem acento/caixa devolveu %d", len(got))
 	}
 }
+
+func TestByTMDBIDAgainstPostgres(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'tester')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	store := NewStore(pool)
+	id, err := store.Create(ctx, 1, MovieInput{Title: "Bacurau", Kind: "filmes", TMDBID: 446159})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	got, err := store.ByTMDBID(ctx, "pt-BR", 1, 446159)
+	if err != nil {
+		t.Fatalf("ByTMDBID: %v", err)
+	}
+	if got.ID != id || got.Title != "Bacurau" {
+		t.Fatalf("ByTMDBID = %+v", got)
+	}
+
+	if _, err := store.ByTMDBID(ctx, "pt-BR", 1, 999999); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("esperava ErrNotFound, veio %v", err)
+	}
+}

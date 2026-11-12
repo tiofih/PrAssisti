@@ -367,3 +367,22 @@ ON CONFLICT DO NOTHING`, movieID, tagID); err != nil {
 	}
 	return nil
 }
+
+// ByTMDBID busca o filme pelo id do TMDB. Devolve ErrNotFound quando não está
+// no catálogo.
+func (s *Store) ByTMDBID(ctx context.Context, locale string, userID, tmdbID int64) (Movie, error) {
+	query := `
+SELECT` + movieColumns + `
+FROM movies m
+LEFT JOIN movie_titles mt ON mt.movie_id = m.id AND mt.locale = $1
+LEFT JOIN user_movies um ON um.movie_id = m.id AND um.user_id = NULLIF($2, 0)
+WHERE m.tmdb_id = $3`
+	m, err := scanMovie(s.pool.QueryRow(ctx, query, locale, userID, tmdbID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Movie{}, ErrNotFound
+	}
+	if err != nil {
+		return Movie{}, fmt.Errorf("get movie by tmdb id: %w", err)
+	}
+	return m, nil
+}
