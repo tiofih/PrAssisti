@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -145,6 +146,9 @@ type User struct {
 // ErrWeakPassword recusa senha curta demais.
 var ErrWeakPassword = errors.New("senha muito curta")
 
+// ErrInvalidUsername recusa nome de usuário vazio ou curto demais.
+var ErrInvalidUsername = errors.New("nome de usuário inválido")
+
 // MinPasswordLength é o mínimo aceito ao trocar senha.
 const MinPasswordLength = 8
 
@@ -197,6 +201,86 @@ func (s *Store) EnsureAdmin(ctx context.Context, username string) error {
 	_, err := s.pool.Exec(ctx, `UPDATE users SET is_admin = true WHERE username = $1 AND NOT is_admin`, username)
 	if err != nil {
 		return fmt.Errorf("ensure admin: %w", err)
+	}
+	return nil
+}
+
+// ErrUserExists recusa criar conta com nome já usado por alguém com senha.
+var ErrUserExists = errors.New("usuário já existe")
+
+const minUsernameLength = 2
+
+// ListUsers devolve todos os usuários, em ordem alfabética.
+func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, username, is_admin FROM users ORDER BY username`)
+	if err != nil {
+		return nil, fmt.Errorf("list users: %w", err)
+	}
+	defer rows.Close()
+
+	var users []User
+	for rows.Next() {
+		var u User
+		if err := rows.Scan(&u.ID, &u.Username, &u.IsAdmin); err != nil {
+			return nil, fmt.Errorf("scan user: %w", err)
+		}
+		users = append(users, u)
+	}
+	return users, rows.Err()
+}
+
+// CreateUser cria uma conta com senha. Se o nome já existir sem senha (linha
+// criada pelo catálogo ou pelo sync), ela é adotada em vez de dar erro.
+func (s *Store) CreateUser(ctx context.Context, username, password string, admin bool) error {
+	username = strings.TrimSpace(username)
+	if len([]rune(username)) < minUsernameLength {
+		return ErrInvalidUsername
+	}
+	if len(password) < MinPasswordLength {
+		return ErrWeakPassword
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+
+	var existingHash *string
+	err = s.pool.QueryRow(ctx, `SELECT password_hash FROM users WHERE username = $1`, username).Scan(&existingHash)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		if _, err := s.pool.Exec(ctx, `
+INSERT INTO users (username, password_hash, is_admin) VALUES ($1, $2, $3)`,
+			username, string(hash), admin); err != nil {
+			return fmt.Errorf("insert user: %w", err)
+		}
+		return nil
+	case err != nil:
+		return fmt.Errorf("select user: %w", err)
+	}
+
+	if existingHash != nil && *existingHash != "" {
+		return ErrUserExists
+	}
+	if _, err := s.pool.Exec(ctx, `
+UPDATE users SET password_hash = $2, is_admin = $3 WHERE username = $1`,
+		username, string(hash), admin); err != nil {
+		return fmt.Errorf("adopt user: %w", err)
+	}
+	return nil
+}
+
+// SetPassword redefine a senha sem exigir a atual (uso administrativo).
+func (s *Store) SetPassword(ctx context.Context, userID int64, next string) error {
+	if len(next) < MinPasswordLength {
+		return ErrWeakPassword
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(next), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE users SET password_hash = $2 WHERE id = $1`, userID, string(hash)); err != nil {
+		return fmt.Errorf("set password: %w", err)
 	}
 	return nil
 }

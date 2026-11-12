@@ -502,5 +502,29 @@
   },
   "flash.password_changed": {
     "other": "Password changed."
+  },
+  "settings.users": {
+    "other": "Accounts"
+  },
+  "settings.user_new": {
+    "other": "New account"
+  },
+  "settings.user_create": {
+    "other": "Create account"
+  },
+  "settings.user_admin": {
+    "other": "Administrator (can open settings)"
+  },
+  "settings.user_exists": {
+    "other": "An account with that name already exists."
+  },
+  "settings.user_invalid": {
+    "other": "Username too short."
+  },
+  "err.forbidden": {
+    "other": "Restricted to the administrator."
+  },
+  "flash.user_created": {
+    "other": "Account created."
   }
 }

@@ -49,6 +49,9 @@ type Authenticator interface {
 	UserForSession(ctx context.Context, token string) (int64, error)
 	User(ctx context.Context, id int64) (auth.User, error)
 	ChangePassword(ctx context.Context, userID int64, current, next string) error
+	ListUsers(ctx context.Context) ([]auth.User, error)
+	CreateUser(ctx context.Context, username, password string, admin bool) error
+	SetPassword(ctx context.Context, userID int64, next string) error
 	DeleteSession(ctx context.Context, token string) error
 }
 
@@ -153,6 +156,7 @@ type pageData struct {
 	Statuses []string
 
 	CurrentUser auth.User
+	Users       []auth.User
 	Flash       string
 	FlashUndo   int64
 	FlashKind   string
@@ -220,6 +224,8 @@ func (s *Server) Routes() http.Handler {
 	app.HandleFunc("GET /stats", s.stats)
 	app.HandleFunc("GET /settings", s.settings)
 	app.HandleFunc("POST /settings/password", s.changePassword)
+	app.HandleFunc("POST /settings/users", s.createUser)
+	app.HandleFunc("POST /settings/users/{id}/password", s.resetUserPassword)
 
 	root := http.NewServeMux()
 	root.HandleFunc("GET /lang/{code}", s.setLang)
@@ -786,6 +792,8 @@ func (s *Server) flashFromQuery(locale string, r *http.Request) (string, int64, 
 		return s.bundle.T(locale, "flash.tagged"), 0, "", 0
 	case "password":
 		return s.bundle.T(locale, "flash.password_changed"), 0, "", 0
+	case "user_created":
+		return s.bundle.T(locale, "flash.user_created"), 0, "", 0
 	case "restored":
 		return s.bundle.T(locale, "flash.restored"), 0, "", 0
 	case "removed":
@@ -974,7 +982,7 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 	locale := s.locale(r)
 	flash, _, _, _ := s.flashFromQuery(locale, r)
-	s.render(w, "settings", pageData{
+	data := pageData{
 		T:           s.bundle.Func(locale),
 		Locale:      locale,
 		UserID:      s.userIDFor(r),
@@ -982,7 +990,15 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 		Nav:         "settings",
 		CurrentUser: s.currentUser(r),
 		Flash:       flash,
-	})
+	}
+	if s.currentUser(r).IsAdmin && s.auth != nil {
+		users, err := s.auth.ListUsers(r.Context())
+		if err != nil {
+			slog.Error("list users", "error", err)
+		}
+		data.Users = users
+	}
+	s.render(w, "settings", data)
 }
 
 // changePassword troca a senha do próprio usuário.
@@ -1016,6 +1032,73 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/settings?flash=password", http.StatusSeeOther)
+}
+
+// createUser cria uma conta (só admin).
+func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
+	if s.auth == nil || !s.requireAdmin(w, r) {
+		return
+	}
+	locale := s.locale(r)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, s.bundle.T(locale, "err.form"), http.StatusBadRequest)
+		return
+	}
+	err := s.auth.CreateUser(r.Context(),
+		r.FormValue("username"), r.FormValue("password"), r.FormValue("admin") == "on")
+	switch {
+	case err == nil:
+		http.Redirect(w, r, "/settings?flash=user_created", http.StatusSeeOther)
+	case errors.Is(err, auth.ErrUserExists):
+		s.renderSettingsError(w, r, locale, s.bundle.T(locale, "settings.user_exists"))
+	case errors.Is(err, auth.ErrWeakPassword):
+		s.renderSettingsError(w, r, locale, s.bundle.T(locale, "settings.password_short"))
+	case errors.Is(err, auth.ErrInvalidUsername):
+		s.renderSettingsError(w, r, locale, s.bundle.T(locale, "settings.user_invalid"))
+	default:
+		slog.Error("create user", "error", err)
+		s.renderSettingsError(w, r, locale, s.bundle.T(locale, "err.generic"))
+	}
+}
+
+// resetUserPassword redefine a senha de outra conta (só admin).
+func (s *Server) resetUserPassword(w http.ResponseWriter, r *http.Request) {
+	if s.auth == nil || !s.requireAdmin(w, r) {
+		return
+	}
+	locale := s.locale(r)
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, s.bundle.T(locale, "err.form"), http.StatusBadRequest)
+		return
+	}
+	switch err := s.auth.SetPassword(r.Context(), id, r.FormValue("password")); {
+	case err == nil:
+		http.Redirect(w, r, "/settings?flash=password", http.StatusSeeOther)
+	case errors.Is(err, auth.ErrWeakPassword):
+		s.renderSettingsError(w, r, locale, s.bundle.T(locale, "settings.password_short"))
+	default:
+		slog.Error("reset password", "error", err)
+		s.renderSettingsError(w, r, locale, s.bundle.T(locale, "err.generic"))
+	}
+}
+
+// requireAdmin bloqueia quem não é admin. Responde 403 e devolve false.
+func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
+	if s.auth == nil {
+		// Modo single-user sem autenticação: não há contas para gerenciar.
+		http.NotFound(w, r)
+		return false
+	}
+	if s.currentUser(r).IsAdmin {
+		return true
+	}
+	http.Error(w, s.bundle.T(s.locale(r), "err.forbidden"), http.StatusForbidden)
+	return false
 }
 
 func (s *Server) renderSettingsError(w http.ResponseWriter, r *http.Request, locale, msg string) {

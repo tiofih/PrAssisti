@@ -160,3 +160,80 @@ func TestEnsureAdminPromotesExistingUser(t *testing.T) {
 		t.Fatalf("usuário de bootstrap deveria virar admin")
 	}
 }
+
+func TestUserManagementAgainstPostgres(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE users RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+
+	store := NewStore(pool)
+
+	if err := store.CreateUser(ctx, "ana", "senha-boa-1", false); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	// nome repetido com senha é recusado
+	if err := store.CreateUser(ctx, "ana", "outra-senha", false); !errors.Is(err, ErrUserExists) {
+		t.Fatalf("esperava ErrUserExists, veio %v", err)
+	}
+	// senha curta e nome curto
+	if err := store.CreateUser(ctx, "bia", "curta", false); !errors.Is(err, ErrWeakPassword) {
+		t.Fatalf("esperava ErrWeakPassword, veio %v", err)
+	}
+	if err := store.CreateUser(ctx, " ", "senha-boa-1", false); !errors.Is(err, ErrInvalidUsername) {
+		t.Fatalf("esperava ErrInvalidUsername, veio %v", err)
+	}
+
+	// a conta criada autentica
+	id, err := store.Authenticate(ctx, "ana", "senha-boa-1")
+	if err != nil {
+		t.Fatalf("Authenticate: %v", err)
+	}
+
+	// linha sem senha (criada pelo catálogo/sync) é adotada
+	if _, err := pool.Exec(ctx, `INSERT INTO users (username) VALUES ('carla')`); err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+	if err := store.CreateUser(ctx, "carla", "senha-boa-2", true); err != nil {
+		t.Fatalf("adoção: %v", err)
+	}
+	if _, err := store.Authenticate(ctx, "carla", "senha-boa-2"); err != nil {
+		t.Fatalf("carla não autentica: %v", err)
+	}
+
+	// reset administrativo
+	if err := store.SetPassword(ctx, id, "resetada-123"); err != nil {
+		t.Fatalf("SetPassword: %v", err)
+	}
+	if _, err := store.Authenticate(ctx, "ana", "resetada-123"); err != nil {
+		t.Fatalf("senha resetada não autentica: %v", err)
+	}
+
+	users, err := store.ListUsers(ctx)
+	if err != nil {
+		t.Fatalf("ListUsers: %v", err)
+	}
+	if len(users) != 2 || users[0].Username != "ana" || users[1].Username != "carla" {
+		t.Fatalf("ListUsers = %+v", users)
+	}
+	if !users[1].IsAdmin {
+		t.Fatalf("carla deveria ser admin")
+	}
+}
