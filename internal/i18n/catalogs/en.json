@@ -568,5 +568,20 @@
   },
   "err.tmdb": {
     "other": "TMDB did not answer. Try again."
+  },
+  "queue.in_current": {
+    "other": "In the current queue"
+  },
+  "queue.in_backup": {
+    "other": "In the backup queue"
+  },
+  "queue.move_to_backup": {
+    "other": "Move to backup"
+  },
+  "queue.move_to_current": {
+    "other": "Move to current queue"
+  },
+  "queue.remove_from": {
+    "other": "Remove from queue"
   }
 }

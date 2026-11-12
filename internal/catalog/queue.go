@@ -216,3 +216,20 @@ ORDER BY position ASC LIMIT 1`
 	}
 	return tx.Commit(ctx)
 }
+
+// QueueKind devolve "current" ou "backup" quando o filme está numa fila, e ""
+// quando não está. A página do filme usa isso para mostrar o estado real em
+// vez de oferecer um "remover" que não remove nada.
+func (s *Store) QueueKind(ctx context.Context, userID, movieID int64) (string, error) {
+	var kind string
+	err := s.pool.QueryRow(ctx,
+		`SELECT kind FROM queue_items WHERE user_id = $1 AND movie_id = $2`,
+		userID, movieID).Scan(&kind)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("queue kind: %w", err)
+	}
+	return kind, nil
+}

@@ -26,6 +26,7 @@ type fakeCatalog struct {
 	backup       []catalog.QueueItem
 	queued       int64
 	queueKind    string
+	inQueue      string
 	removed      int64
 	removedKind  string
 	removedPos   int
@@ -51,6 +52,10 @@ func (f *fakeCatalog) List(_ context.Context, _ string, _ int64, filter catalog.
 
 func (f *fakeCatalog) Genres(context.Context) ([]string, error) {
 	return f.genres, nil
+}
+
+func (f *fakeCatalog) QueueKind(context.Context, int64, int64) (string, error) {
+	return f.inQueue, f.err
 }
 
 func (f *fakeCatalog) ByTMDBID(context.Context, string, int64, int64) (catalog.Movie, error) {
@@ -1344,4 +1349,59 @@ func TestPreviewRedirectsToExistingMovie(t *testing.T) {
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/movies/7" {
 		t.Fatalf("status=%d location=%q, want redirect para o filme local", rec.Code, rec.Header().Get("Location"))
 	}
+}
+
+func TestMovieQueueToolbarReflectsState(t *testing.T) {
+	t.Run("fora da fila: só adicionar", func(t *testing.T) {
+		srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}})
+		rec := httptest.NewRecorder()
+		srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1", nil))
+		body := rec.Body.String()
+
+		if !strings.Contains(body, `value="current"`) || !strings.Contains(body, `value="backup"`) {
+			t.Fatalf("faltam os botões de adicionar à fila")
+		}
+		if strings.Contains(body, "Remover da fila") {
+			t.Fatalf("não pode oferecer remover quando não está na fila")
+		}
+		if strings.Contains(body, "/queue/1/remove") {
+			t.Fatalf("form de remover não deveria existir fora da fila")
+		}
+	})
+
+	t.Run("na fila atual: estado, mover e remover", func(t *testing.T) {
+		srv := newServer(t, &fakeCatalog{
+			movies:  []catalog.Movie{{ID: 1, Title: "Bacurau"}},
+			inQueue: "current",
+		})
+		rec := httptest.NewRecorder()
+		srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1", nil))
+		body := rec.Body.String()
+
+		if !strings.Contains(body, "Na fila atual") {
+			t.Fatalf("estado da fila não exibido")
+		}
+		if !strings.Contains(body, "Mover para backup") || !strings.Contains(body, `value="backup"`) {
+			t.Fatalf("faltou a opção de mover para o backup")
+		}
+		if !strings.Contains(body, "/queue/1/remove") || !strings.Contains(body, `name="kind" value="current"`) {
+			t.Fatalf("remover precisa mandar o tipo certo")
+		}
+		if strings.Contains(body, "+ Fila atual") {
+			t.Fatalf("não deveria oferecer adicionar de novo")
+		}
+	})
+
+	t.Run("no backup: remove do backup", func(t *testing.T) {
+		srv := newServer(t, &fakeCatalog{
+			movies:  []catalog.Movie{{ID: 1, Title: "Bacurau"}},
+			inQueue: "backup",
+		})
+		rec := httptest.NewRecorder()
+		srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1", nil))
+		body := rec.Body.String()
+		if !strings.Contains(body, "No backup") || !strings.Contains(body, "Mover para a fila atual") {
+			t.Fatalf("estado do backup não refletido:\n%s", body)
+		}
+	})
 }
