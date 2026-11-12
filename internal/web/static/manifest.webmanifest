@@ -1,4 +1,5 @@
 {
+  "id": "/",
   "name": "PrAssisti",
   "short_name": "PrAssisti",
   "description": "Catálogo e fila de filmes self-hosted",
@@ -7,7 +8,11 @@
   "display": "standalone",
   "background_color": "#171512",
   "theme_color": "#171512",
+  "lang": "pt-BR",
   "icons": [
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    { "src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ]
 }
