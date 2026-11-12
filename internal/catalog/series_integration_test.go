@@ -283,3 +283,79 @@ func TestEpisodeNotesAgainstPostgres(t *testing.T) {
 		t.Fatalf("nota não aparece na listagem de temporadas")
 	}
 }
+
+func TestContinueWatchingAgainstPostgres(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'dono')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	store := NewStore(pool)
+	mk := func(tmdb int64, title string, eps ...Episode) int64 {
+		id, err := store.CreateSeries(ctx, 1, SeriesInput{TMDBID: tmdb, Title: title, Seasons: []Season{
+			{Number: 1, EpisodeCount: len(eps), Episodes: eps},
+		}})
+		if err != nil {
+			t.Fatalf("CreateSeries: %v", err)
+		}
+		return id
+	}
+
+	// A: 3 episódios, nenhum visto → não aparece
+	naoComecada := mk(1, "Não comecei",
+		Episode{Season: 1, Number: 1, Name: "a"}, Episode{Season: 1, Number: 2, Name: "b"}, Episode{Season: 1, Number: 3, Name: "c"})
+
+	// B: 3 episódios, 1 visto → aparece no episódio 2
+	emAndamento := mk(2, "Em andamento",
+		Episode{Season: 1, Number: 1, Name: "a"}, Episode{Season: 1, Number: 2, Name: "b"}, Episode{Season: 1, Number: 3, Name: "c"})
+
+	// C: 2 episódios, todos vistos → não aparece
+	terminada := mk(3, "Terminada",
+		Episode{Season: 1, Number: 1, Name: "a"}, Episode{Season: 1, Number: 2, Name: "b"})
+
+	if err := store.SetEpisodeWatched(ctx, 1, emAndamento, 1, 1, true); err != nil {
+		t.Fatalf("marcar: %v", err)
+	}
+	for _, n := range []int{1, 2} {
+		if err := store.SetEpisodeWatched(ctx, 1, terminada, 1, n, true); err != nil {
+			t.Fatalf("marcar: %v", err)
+		}
+	}
+
+	items, err := store.ContinueWatching(ctx, 1, 6)
+	if err != nil {
+		t.Fatalf("ContinueWatching: %v", err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("esperava só a série em andamento, veio %+v (não iniciada=%d, terminada=%d)", items, naoComecada, terminada)
+	}
+	it := items[0]
+	if it.MovieID != emAndamento || it.Season != 1 || it.Number != 2 || it.EpisodeName != "b" {
+		t.Fatalf("próximo episódio errado: %+v", it)
+	}
+	if it.Watched != 1 || it.Total != 3 {
+		t.Fatalf("progresso = %d/%d", it.Watched, it.Total)
+	}
+}

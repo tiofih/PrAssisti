@@ -271,3 +271,72 @@ ON CONFLICT (user_id, series_id, season, number) DO UPDATE SET
 	}
 	return nil
 }
+
+// ContinueItem é uma série em andamento com o próximo episódio a assistir.
+type ContinueItem struct {
+	MovieID     int64
+	Title       string
+	Poster      string
+	Season      int
+	Number      int
+	EpisodeName string
+	Watched     int
+	Total       int
+}
+
+// ContinueWatching devolve as séries começadas e não terminadas, da mexida
+// mais recente para a mais antiga, com o próximo episódio de cada uma.
+func (s *Store) ContinueWatching(ctx context.Context, userID int64, limit int) ([]ContinueItem, error) {
+	if limit <= 0 {
+		limit = 6
+	}
+	rows, err := s.pool.Query(ctx, `
+WITH watched AS (
+    SELECT ep.series_id,
+           count(*) AS total,
+           count(ue.watched_at) AS seen,
+           max(ue.watched_at) AS last_seen
+    FROM episodes ep
+    LEFT JOIN user_episodes ue
+           ON ue.series_id = ep.series_id AND ue.season = ep.season
+          AND ue.number = ep.number AND ue.user_id = $1
+    JOIN movies m ON m.id = ep.series_id AND m.media_type = 'series'
+    GROUP BY ep.series_id
+)
+SELECT w.series_id,
+       COALESCE(mt.title, m.original_title) AS title,
+       COALESCE(m.poster_path, '') AS poster,
+       nxt.season, nxt.number, COALESCE(nxt.name, ''),
+       w.seen, w.total
+FROM watched w
+JOIN movies m ON m.id = w.series_id
+LEFT JOIN movie_titles mt ON mt.movie_id = m.id AND mt.locale = 'pt-BR'
+JOIN LATERAL (
+    SELECT ep.season, ep.number, ep.name
+    FROM episodes ep
+    LEFT JOIN user_episodes ue
+           ON ue.series_id = ep.series_id AND ue.season = ep.season
+          AND ue.number = ep.number AND ue.user_id = $1
+    WHERE ep.series_id = w.series_id AND ue.watched_at IS NULL
+    ORDER BY ep.season, ep.number
+    LIMIT 1
+) nxt ON true
+WHERE w.seen > 0 AND w.seen < w.total
+ORDER BY w.last_seen DESC NULLS LAST, m.updated_at DESC
+LIMIT $2`, userID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("continue watching: %w", err)
+	}
+	defer rows.Close()
+
+	var out []ContinueItem
+	for rows.Next() {
+		var it ContinueItem
+		if err := rows.Scan(&it.MovieID, &it.Title, &it.Poster, &it.Season, &it.Number,
+			&it.EpisodeName, &it.Watched, &it.Total); err != nil {
+			return nil, fmt.Errorf("scan continue: %w", err)
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}

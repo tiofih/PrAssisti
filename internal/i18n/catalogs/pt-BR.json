@@ -700,5 +700,8 @@
   },
   "episode.back": {
     "other": "Voltar para a série"
+  },
+  "continue.title": {
+    "other": "Continuar assistindo"
   }
 }
