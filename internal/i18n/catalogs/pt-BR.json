@@ -502,5 +502,29 @@
   },
   "flash.password_changed": {
     "other": "Senha alterada."
+  },
+  "settings.users": {
+    "other": "Contas"
+  },
+  "settings.user_new": {
+    "other": "Nova conta"
+  },
+  "settings.user_create": {
+    "other": "Criar conta"
+  },
+  "settings.user_admin": {
+    "other": "Administrador (vê as configurações)"
+  },
+  "settings.user_exists": {
+    "other": "Já existe uma conta com esse nome."
+  },
+  "settings.user_invalid": {
+    "other": "Nome de usuário muito curto."
+  },
+  "err.forbidden": {
+    "other": "Acesso restrito ao administrador."
+  },
+  "flash.user_created": {
+    "other": "Conta criada."
   }
 }

@@ -315,6 +315,14 @@ func (fakeAuth) DeleteSession(context.Context, string) error { return nil }
 
 func (fakeAuth) ChangePassword(context.Context, int64, string, string) error { return nil }
 
+func (fakeAuth) ListUsers(context.Context) ([]auth.User, error) {
+	return []auth.User{{ID: 1, Username: "user", IsAdmin: true}}, nil
+}
+
+func (fakeAuth) CreateUser(context.Context, string, string, bool) error { return nil }
+
+func (fakeAuth) SetPassword(context.Context, int64, string) error { return nil }
+
 func (fakeAuth) User(_ context.Context, id int64) (auth.User, error) {
 	return auth.User{ID: id, Username: "user", IsAdmin: true}, nil
 }
@@ -1111,6 +1119,84 @@ func TestChangePasswordFlow(t *testing.T) {
 		t.Fatalf("sucesso: status=%d next=%q", rec.Code, fa.next)
 	}
 	if loc := rec.Header().Get("Location"); !strings.Contains(loc, "flash=password") {
+		t.Fatalf("Location = %q", loc)
+	}
+}
+
+type fakeAuthNonAdmin struct{ fakeAuth }
+
+func (fakeAuthNonAdmin) User(_ context.Context, id int64) (auth.User, error) {
+	return auth.User{ID: id, Username: "comum", IsAdmin: false}, nil
+}
+
+func TestSettingsHidesAdminSectionsFromRegularUser(t *testing.T) {
+	bundle, err := i18n.New("pt-BR")
+	if err != nil {
+		t.Fatalf("i18n.New: %v", err)
+	}
+	srv, err := New(&fakeCatalog{}, nil, bundle, "pt-BR", 1, "", fakeAuthNonAdmin{}, false)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	req.AddCookie(&http.Cookie{Name: "prassisti_session", Value: "tok"})
+	srv.Routes().ServeHTTP(rec, req)
+	body := rec.Body.String()
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if strings.Contains(body, `id="users-title"`) {
+		t.Fatalf("usuário comum não pode ver a tabela de contas")
+	}
+	if !strings.Contains(body, `id="p-current"`) {
+		t.Fatalf("usuário comum ainda precisa trocar a própria senha")
+	}
+
+	// e não pode criar conta
+	rec = httptest.NewRecorder()
+	post := httptest.NewRequest(http.MethodPost, "/settings/users", strings.NewReader("username=x&password=senhaboa1"))
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	post.AddCookie(&http.Cookie{Name: "prassisti_session", Value: "tok"})
+	srv.Routes().ServeHTTP(rec, post)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("POST de conta por usuário comum: status = %d, want 403", rec.Code)
+	}
+}
+
+func TestSettingsShowsUsersForAdmin(t *testing.T) {
+	srv := newServerWithAuth(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	req.AddCookie(&http.Cookie{Name: "prassisti_session", Value: "tok"})
+	srv.Routes().ServeHTTP(rec, req)
+	body := rec.Body.String()
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if !strings.Contains(body, `id="users-title"`) || !strings.Contains(body, "/settings/users/1/password") {
+		t.Fatalf("tabela de contas ausente para admin:\n%s", body)
+	}
+	if !strings.Contains(body, `id="u-name"`) || !strings.Contains(body, "/settings/users") {
+		t.Fatalf("form de nova conta ausente")
+	}
+}
+
+func TestCreateUserPosts(t *testing.T) {
+	srv := newServerWithAuth(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/settings/users", strings.NewReader("username=novo&password=senhaboa1&admin=on"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(&http.Cookie{Name: "prassisti_session", Value: "tok"})
+	srv.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if loc := rec.Header().Get("Location"); !strings.Contains(loc, "flash=user_created") {
 		t.Fatalf("Location = %q", loc)
 	}
 }

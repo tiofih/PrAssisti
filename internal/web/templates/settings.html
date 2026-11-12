@@ -25,6 +25,53 @@
     </dl>
   </section>
 
+  {{if .CurrentUser.IsAdmin}}
+  <section class="panel" aria-labelledby="users-title">
+    <h2 id="users-title">{{call .T "settings.users"}}</h2>
+    <table class="users">
+      <thead>
+        <tr>
+          <th scope="col">{{call .T "settings.username"}}</th>
+          <th scope="col">{{call .T "settings.password"}}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Users}}
+          <tr>
+            <th scope="row">{{.Username}}{{if .IsAdmin}} <span class="badge">{{call $.T "settings.admin"}}</span>{{end}}</th>
+            <td>
+              <form class="inline-form" method="post" action="/settings/users/{{.ID}}/password">
+                <label class="visually-hidden" for="pw-{{.ID}}">{{call $.T "settings.password_new"}} — {{.Username}}</label>
+                <input id="pw-{{.ID}}" name="password" type="password" autocomplete="new-password" minlength="8" placeholder="{{call $.T "settings.password_new"}}" required>
+                <button type="submit" class="ghost">{{call $.T "settings.password_save"}}</button>
+              </form>
+            </td>
+          </tr>
+        {{end}}
+      </tbody>
+    </table>
+
+    <h3>{{call .T "settings.user_new"}}</h3>
+    <form method="post" action="/settings/users">
+      <div class="form-row">
+        <div class="field">
+          <label for="u-name">{{call .T "settings.username"}}</label>
+          <input id="u-name" name="username" autocomplete="off" required>
+        </div>
+        <div class="field">
+          <label for="u-pass">{{call .T "settings.password_new"}}</label>
+          <input id="u-pass" name="password" type="password" autocomplete="new-password" minlength="8" required>
+          <span class="field__hint">{{call .T "settings.password_hint"}}</span>
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" name="admin"> {{call .T "settings.user_admin"}}</label>
+      <div class="form-actions">
+        <button type="submit" class="btn--primary">{{call .T "settings.user_create"}}</button>
+      </div>
+    </form>
+  </section>
+  {{end}}
+
   <section class="panel" aria-labelledby="password-title">
     <h2 id="password-title">{{call .T "settings.password"}}</h2>
     <form method="post" action="/settings/password">
