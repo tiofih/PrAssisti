@@ -1,0 +1,62 @@
+{{define "preview"}}
+<!doctype html>
+<html lang="{{.Locale}}">
+<head>
+{{template "head" .}}
+</head>
+<body>
+{{template "nav" .}}
+<main class="page" id="main">
+  {{if .Error}}
+    <div class="empty-state">
+      <h2>{{call .T "preview.unavailable_title"}}</h2>
+      <p>{{.Error}}</p>
+      <a class="btn" href="/movies/new">{{call .T "preview.back"}}</a>
+    </div>
+  {{else}}
+  <div class="page-head">
+    <div>
+      <p class="eyebrow">{{call .T "preview.eyebrow"}}</p>
+      <h1>{{.Preview.Title}}</h1>
+      <p>{{call .T "preview.not_saved"}}</p>
+    </div>
+  </div>
+
+  <div class="detail">
+    <div class="detail__art">
+      {{if .Preview.Poster}}
+        <img src="{{.Preview.Poster}}" alt="">
+      {{else}}
+        <div class="card__art"><div class="card__fallback" aria-hidden="true">{{printf "%.1s" .Preview.Title}}</div></div>
+      {{end}}
+    </div>
+
+    <div>
+      <ul class="detail__meta">
+        {{if .Preview.Year}}<li><strong>{{.Preview.Year}}</strong></li>{{end}}
+        {{if .Preview.Runtime}}<li>{{.Preview.Runtime}} min</li>{{end}}
+      </ul>
+
+      {{if .Preview.Genres}}
+        <ul class="tag-list">
+          {{range .Preview.Genres}}<li class="tag"><span>{{.}}</span></li>{{end}}
+        </ul>
+      {{end}}
+
+      {{if .Preview.Overview}}<p class="detail__overview">{{.Preview.Overview}}</p>{{end}}
+
+      <div class="detail__tools">
+        <form method="post" action="/movies">
+          <input type="hidden" name="tmdb_id" value="{{.Preview.TMDBID}}">
+          <button type="submit" class="btn--primary">{{call .T "form.add"}}</button>
+        </form>
+        <a class="btn ghost" href="/movies/new">{{call .T "preview.back"}}</a>
+      </div>
+    </div>
+  </div>
+  {{end}}
+</main>
+{{template "foot" .}}
+</body>
+</html>
+{{end}}

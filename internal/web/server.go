@@ -27,6 +27,7 @@ type Catalog interface {
 	List(ctx context.Context, locale string, userID int64, f catalog.Filter) ([]catalog.Movie, error)
 	Genres(ctx context.Context) ([]string, error)
 	Get(ctx context.Context, locale string, userID, id int64) (catalog.Movie, error)
+	ByTMDBID(ctx context.Context, locale string, userID, tmdbID int64) (catalog.Movie, error)
 	Create(ctx context.Context, userID int64, in catalog.MovieInput) (int64, error)
 	Update(ctx context.Context, id int64, in catalog.MovieInput) error
 	Delete(ctx context.Context, id int64) error
@@ -163,6 +164,7 @@ type pageData struct {
 	MaxRating int
 
 	Movie    catalog.Movie
+	Preview  *previewData
 	AllTags  []string
 	Review   template.HTML // resenha em Markdown já convertida
 	Form     catalog.MovieInput
@@ -226,6 +228,7 @@ func (s *Server) Routes() http.Handler {
 	app.HandleFunc("GET /", s.home)
 	app.HandleFunc("GET /movies", s.movies)
 	app.HandleFunc("GET /movies/new", s.newMovieForm)
+	app.HandleFunc("GET /tmdb/{id}", s.previewMovie)
 	app.HandleFunc("POST /movies", s.createMovie)
 	app.HandleFunc("GET /movies/{id}", s.movie)
 	app.HandleFunc("GET /movies/{id}/edit", s.editMovieForm)
@@ -997,6 +1000,82 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		FlashUndo: undo,
 		FlashKind: kind,
 		FlashPos:  position,
+	})
+}
+
+// previewData é o filme do TMDB exibido sem gravar nada no catálogo.
+type previewData struct {
+	TMDBID   int64
+	Title    string
+	Year     string
+	Runtime  int
+	Overview string
+	Poster   string
+	Genres   []string
+}
+
+// previewMovie mostra o filme do TMDB sem adicionar ao catálogo. É o destino
+// do "Ver o filme" na busca: olhar não deve cadastrar.
+func (s *Server) previewMovie(w http.ResponseWriter, r *http.Request) {
+	locale := s.locale(r)
+	tmdbID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || tmdbID <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	if s.search == nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	// Se já está no catálogo, a página do filme é melhor do que a prévia.
+	if existing, err := s.cat.ByTMDBID(r.Context(), locale, s.userIDFor(r), tmdbID); err == nil {
+		http.Redirect(w, r, fmt.Sprintf("/movies/%d", existing.ID), http.StatusSeeOther)
+		return
+	}
+
+	movie, err := s.search.Get(r.Context(), tmdbID)
+	if err != nil {
+		slog.Error("tmdb preview", "error", err)
+		s.render(w, "preview", pageData{
+			T:      s.bundle.Func(locale),
+			Locale: locale,
+			UserID: s.userIDFor(r),
+			Title:  s.bundle.T(locale, "nav.new"),
+			Nav:    "new",
+			Error:  s.bundle.T(locale, "err.tmdb"),
+		})
+		return
+	}
+
+	preview := previewData{
+		TMDBID:   movie.ID,
+		Title:    movie.Title,
+		Runtime:  movie.Runtime,
+		Overview: movie.Overview,
+	}
+	if preview.Title == "" {
+		preview.Title = movie.OriginalTitle
+	}
+	if movie.PosterPath != "" {
+		preview.Poster = "https://image.tmdb.org/t/p/w500" + movie.PosterPath
+	}
+	if len(movie.ReleaseDate) >= 4 {
+		preview.Year = movie.ReleaseDate[:4]
+	}
+	for _, g := range movie.Genres {
+		if name := strings.TrimSpace(g.Name); name != "" {
+			preview.Genres = append(preview.Genres, name)
+		}
+	}
+
+	s.render(w, "preview", pageData{
+		T:       s.bundle.Func(locale),
+		Locale:  locale,
+		UserID:  s.userIDFor(r),
+		Title:   preview.Title,
+		Nav:     "new",
+		Preview: &preview,
 	})
 }
 

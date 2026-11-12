@@ -41,6 +41,7 @@ type fakeCatalog struct {
 	statData     catalog.Stats
 	genres       []string
 	lastFilter   catalog.Filter
+	existing     *catalog.Movie
 }
 
 func (f *fakeCatalog) List(_ context.Context, _ string, _ int64, filter catalog.Filter) ([]catalog.Movie, error) {
@@ -50,6 +51,13 @@ func (f *fakeCatalog) List(_ context.Context, _ string, _ int64, filter catalog.
 
 func (f *fakeCatalog) Genres(context.Context) ([]string, error) {
 	return f.genres, nil
+}
+
+func (f *fakeCatalog) ByTMDBID(context.Context, string, int64, int64) (catalog.Movie, error) {
+	if f.existing != nil {
+		return *f.existing, nil
+	}
+	return catalog.Movie{}, catalog.ErrNotFound
 }
 
 func (f *fakeCatalog) Get(context.Context, string, int64, int64) (catalog.Movie, error) {
@@ -761,6 +769,10 @@ func TestNewPageRendersTMDBResults(t *testing.T) {
 	if !strings.Contains(body, "Adicionar à lista") || !strings.Contains(body, "Ver o filme") {
 		t.Fatalf("resultado sem os dois botões esperados")
 	}
+	// "Ver o filme" é link para a prévia: não pode cadastrar nada
+	if !strings.Contains(body, `href="/tmdb/446159"`) {
+		t.Fatalf("Ver o filme deveria apontar para a prévia do TMDB")
+	}
 	if strings.Contains(body, "can't evaluate field") {
 		t.Fatalf("erro de template vazou para a página")
 	}
@@ -1290,5 +1302,46 @@ func TestTMDBKeyRejectedIsNotSaved(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), "recusou") {
 		t.Fatalf("mensagem de erro ausente")
+	}
+}
+
+func TestPreviewDoesNotTouchCatalog(t *testing.T) {
+	fake := &fakeCatalog{}
+	srv := newServer(t, fake)
+	srv.search = fakeSearch{movie: tmdb.Movie{
+		ID: 446159, Title: "Bacurau", ReleaseDate: "2019-08-29", Runtime: 132,
+		Overview: "Um western brasileiro.", PosterPath: "/bacurau.jpg",
+		Genres: []tmdb.Genre{{ID: 37, Name: "Faroeste"}},
+	}}
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/tmdb/446159", nil))
+	body := rec.Body.String()
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if !strings.Contains(body, "Bacurau") || !strings.Contains(body, "Faroeste") || !strings.Contains(body, "132 min") {
+		t.Fatalf("prévia sem os dados do TMDB:\n%s", body)
+	}
+	if !strings.Contains(body, `name="tmdb_id" value="446159"`) || !strings.Contains(body, "Adicionar à lista") {
+		t.Fatalf("prévia precisa oferecer o botão de adicionar")
+	}
+	// nada foi criado
+	if fake.created.Title != "" {
+		t.Fatalf("prévia não pode criar filme: %+v", fake.created)
+	}
+}
+
+func TestPreviewRedirectsToExistingMovie(t *testing.T) {
+	fake := &fakeCatalog{existing: &catalog.Movie{ID: 7, Title: "Bacurau"}}
+	srv := newServer(t, fake)
+	srv.search = fakeSearch{movie: tmdb.Movie{ID: 446159, Title: "Bacurau"}}
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/tmdb/446159", nil))
+
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/movies/7" {
+		t.Fatalf("status=%d location=%q, want redirect para o filme local", rec.Code, rec.Header().Get("Location"))
 	}
 }

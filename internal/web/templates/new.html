@@ -39,10 +39,7 @@
                 <input type="hidden" name="next" value="stay">
                 <button type="submit" class="btn--primary">{{call $.T "form.add"}}</button>
               </form>
-              <form method="post" action="/movies">
-                <input type="hidden" name="tmdb_id" value="{{.ID}}">
-                <button type="submit" class="ghost">{{call $.T "form.view"}}</button>
-              </form>
+              <a class="btn ghost" href="/tmdb/{{.ID}}">{{call $.T "form.view"}}</a>
             </div>
           </li>
         {{end}}

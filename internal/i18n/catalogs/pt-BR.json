@@ -553,5 +553,20 @@
   },
   "flash.tmdb_saved": {
     "other": "Chave do TMDB atualizada."
+  },
+  "preview.eyebrow": {
+    "other": "TMDB"
+  },
+  "preview.not_saved": {
+    "other": "Ainda não está na sua lista — é só uma prévia."
+  },
+  "preview.back": {
+    "other": "Voltar para a busca"
+  },
+  "preview.unavailable_title": {
+    "other": "Não deu para carregar"
+  },
+  "err.tmdb": {
+    "other": "O TMDB não respondeu. Tente de novo."
   }
 }
