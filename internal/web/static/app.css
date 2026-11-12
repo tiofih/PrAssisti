@@ -1000,6 +1000,9 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
 }
 .episode__name { flex: 1; }
 .episode__runtime { color: var(--faint); font-variant-numeric: tabular-nums; }
+.episode__rating { color: var(--accent); font-variant-numeric: tabular-nums; font-size: 0.75rem; }
+a.episode__name { text-decoration: none; }
+a.episode__name:hover { color: var(--accent-strong); }
 .episode__watched {
   font-size: 0.6875rem;
   letter-spacing: 0.08em;

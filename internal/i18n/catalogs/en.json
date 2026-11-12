@@ -688,5 +688,17 @@
   },
   "series.mark_unwatched": {
     "other": "Unmark"
+  },
+  "episode.notes": {
+    "other": "Your notes on this episode"
+  },
+  "episode.review_ph": {
+    "other": "What stayed with you from this episode?"
+  },
+  "episode.review_hint": {
+    "other": "Markdown works."
+  },
+  "episode.back": {
+    "other": "Back to the series"
   }
 }

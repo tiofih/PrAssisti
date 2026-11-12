@@ -113,7 +113,8 @@
                         </button>
                       </form>
                       <span class="episode__num" aria-hidden="true">{{.Number}}</span>
-                      <span class="episode__name">{{.Name}}</span>
+                      <a class="episode__name" href="/movies/{{$.Movie.ID}}/episodes/{{.Season}}/{{.Number}}">{{.Name}}</a>
+                      {{if .Rating}}<span class="episode__rating">{{.Rating}}/10</span>{{end}}
                       {{if .Runtime}}<span class="episode__runtime">{{.Runtime}} min</span>{{end}}
                     </li>
                   {{end}}

@@ -50,6 +50,8 @@ type Catalog interface {
 	CreateSeries(ctx context.Context, userID int64, in catalog.SeriesInput) (int64, error)
 	Seasons(ctx context.Context, userID, seriesID int64) ([]catalog.Season, error)
 	SetEpisodeWatched(ctx context.Context, userID, seriesID int64, season, number int, watched bool) error
+	Episode(ctx context.Context, userID, seriesID int64, season, number int) (catalog.Episode, error)
+	SaveEpisodeState(ctx context.Context, userID, seriesID int64, season, number, rating int, review string, spoiler bool) error
 	AddToList(ctx context.Context, userID, listID, movieID int64) error
 	RemoveFromList(ctx context.Context, userID, listID, movieID int64) error
 	Stats(ctx context.Context, userID int64) (catalog.Stats, error)
@@ -182,6 +184,7 @@ type pageData struct {
 	WatchedCount int
 	EpisodeCount int
 	NextEpisode  *catalog.Episode
+	Episode      catalog.Episode
 	ProgressPct  int
 	TVResults    []tmdb.TVShow
 	SearchType   string
@@ -266,6 +269,8 @@ func (s *Server) Routes() http.Handler {
 	app.HandleFunc("POST /queue/{id}/restore", s.restoreQueueItem)
 	app.HandleFunc("POST /queue/reorder", s.reorderQueue)
 	app.HandleFunc("POST /movies/{id}/episodes", s.toggleEpisode)
+	app.HandleFunc("GET /movies/{id}/episodes/{season}/{number}", s.episodePage)
+	app.HandleFunc("POST /movies/{id}/episodes/{season}/{number}", s.saveEpisode)
 	app.HandleFunc("POST /movies/{id}/tags", s.addTag)
 	app.HandleFunc("POST /movies/{id}/tags/remove", s.removeTag)
 	app.HandleFunc("GET /stats", s.stats)
@@ -1559,6 +1564,99 @@ func (s *Server) toggleEpisode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/movies/%d#season-%d", id, season), http.StatusSeeOther)
+}
+
+// episodePage mostra um episódio para assistir/avaliar.
+func (s *Server) episodePage(w http.ResponseWriter, r *http.Request) {
+	locale := s.locale(r)
+	data, ok := s.episodeContext(w, r, locale)
+	if !ok {
+		return
+	}
+	data.Review = template.HTML(markdown.RenderHTML(data.Episode.Review)) //nolint:gosec // sanitizado pelo goldmark
+	s.render(w, "episode", data)
+}
+
+// saveEpisode grava nota/resenha do episódio.
+func (s *Server) saveEpisode(w http.ResponseWriter, r *http.Request) {
+	locale := s.locale(r)
+	data, ok := s.episodeContext(w, r, locale)
+	if !ok {
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, s.bundle.T(locale, "err.form"), http.StatusBadRequest)
+		return
+	}
+	rating, _ := strconv.Atoi(r.FormValue("rating"))
+	spoiler := r.FormValue("spoiler") == "on"
+	if err := s.cat.SaveEpisodeState(r.Context(), s.userIDFor(r), data.Movie.ID,
+		data.Episode.Season, data.Episode.Number, rating, r.FormValue("review"), spoiler); err != nil {
+		msg := s.bundle.T(locale, "err.generic")
+		if errors.Is(err, catalog.ErrInvalidRating) {
+			msg = s.bundle.T(locale, "val.rating")
+		}
+		data.Error = msg
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		s.render(w, "episode", data)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/movies/%d/episodes/%d/%d?flash=saved",
+		data.Movie.ID, data.Episode.Season, data.Episode.Number), http.StatusSeeOther)
+}
+
+// episodeContext carrega série + episódio e monta o pageData comum.
+func (s *Server) episodeContext(w http.ResponseWriter, r *http.Request, locale string) (pageData, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return pageData{}, false
+	}
+	season, err1 := strconv.Atoi(r.PathValue("season"))
+	number, err2 := strconv.Atoi(r.PathValue("number"))
+	if err1 != nil || err2 != nil {
+		http.NotFound(w, r)
+		return pageData{}, false
+	}
+
+	movie, err := s.cat.Get(r.Context(), locale, s.userIDFor(r), id)
+	if errors.Is(err, catalog.ErrNotFound) {
+		http.NotFound(w, r)
+		return pageData{}, false
+	}
+	if err != nil {
+		slog.Error("get series", "error", err)
+		http.Error(w, s.bundle.T(locale, "err.generic"), http.StatusBadGateway)
+		return pageData{}, false
+	}
+	if movie.MediaType != catalog.MediaSeries {
+		http.NotFound(w, r)
+		return pageData{}, false
+	}
+
+	ep, err := s.cat.Episode(r.Context(), s.userIDFor(r), id, season, number)
+	if errors.Is(err, catalog.ErrNotFound) {
+		http.NotFound(w, r)
+		return pageData{}, false
+	}
+	if err != nil {
+		slog.Error("get episode", "error", err)
+		http.Error(w, s.bundle.T(locale, "err.generic"), http.StatusBadGateway)
+		return pageData{}, false
+	}
+
+	flash, _, _, _ := s.flashFromQuery(locale, r)
+	return pageData{
+		T:        s.bundle.Func(locale),
+		Locale:   locale,
+		UserID:   s.userIDFor(r),
+		Title:    fmt.Sprintf("%s — %d×%d", movie.Title, season, number),
+		Nav:      "movies",
+		Movie:    movie,
+		Episode:  ep,
+		Statuses: catalog.Statuses(),
+		Flash:    flash,
+	}, true
 }
 
 // percent arredonda para cima para a barra não parecer vazia com 1 de 10.

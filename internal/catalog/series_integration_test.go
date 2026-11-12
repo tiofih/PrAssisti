@@ -4,6 +4,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -197,5 +198,88 @@ func TestSetEpisodeWatchedAgainstPostgres(t *testing.T) {
 	}
 	if !seasons[0].Episodes[1].Watched {
 		t.Fatalf("episódio 2 deveria continuar marcado")
+	}
+}
+
+func TestEpisodeNotesAgainstPostgres(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'dono')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	store := NewStore(pool)
+	id, err := store.CreateSeries(ctx, 1, SeriesInput{
+		TMDBID: 1, Title: "Série", Seasons: []Season{
+			{Number: 1, EpisodeCount: 1, Episodes: []Episode{{Season: 1, Number: 1, Name: "Piloto"}}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateSeries: %v", err)
+	}
+
+	// nota e resenha sem ter assistido
+	if err := store.SaveEpisodeState(ctx, 1, id, 1, 1, 8, "Bom piloto", true); err != nil {
+		t.Fatalf("SaveEpisodeState: %v", err)
+	}
+	ep, err := store.Episode(ctx, 1, id, 1, 1)
+	if err != nil {
+		t.Fatalf("Episode: %v", err)
+	}
+	if ep.Rating != 8 || ep.Review != "Bom piloto" || !ep.Spoiler {
+		t.Fatalf("estado = %+v", ep)
+	}
+	if ep.Watched {
+		t.Fatalf("salvar nota não pode marcar como visto")
+	}
+
+	// marcar como visto preserva a nota
+	if err := store.SetEpisodeWatched(ctx, 1, id, 1, 1, true); err != nil {
+		t.Fatalf("SetEpisodeWatched: %v", err)
+	}
+	ep, _ = store.Episode(ctx, 1, id, 1, 1)
+	if !ep.Watched || ep.Rating != 8 || ep.Review != "Bom piloto" {
+		t.Fatalf("marcar visto apagou a nota: %+v", ep)
+	}
+
+	// desmarcar também preserva
+	if err := store.SetEpisodeWatched(ctx, 1, id, 1, 1, false); err != nil {
+		t.Fatalf("SetEpisodeWatched: %v", err)
+	}
+	ep, _ = store.Episode(ctx, 1, id, 1, 1)
+	if ep.Watched || ep.Rating != 8 {
+		t.Fatalf("desmarcar apagou a nota: %+v", ep)
+	}
+
+	// nota fora do intervalo é recusada
+	if err := store.SaveEpisodeState(ctx, 1, id, 1, 1, 11, "", false); !errors.Is(err, ErrInvalidRating) {
+		t.Fatalf("esperava ErrInvalidRating, veio %v", err)
+	}
+
+	// e a série lista a nota do episódio
+	seasons, _ := store.Seasons(ctx, 1, id)
+	if seasons[0].Episodes[0].Rating != 8 {
+		t.Fatalf("nota não aparece na listagem de temporadas")
 	}
 }

@@ -1,0 +1,74 @@
+{{define "episode"}}
+<!doctype html>
+<html lang="{{.Locale}}">
+<head>
+{{template "head" .}}
+</head>
+<body>
+{{template "nav" .}}
+<main class="page" id="main">
+  {{template "flash" .}}
+  <div class="page-head">
+    <div>
+      <p class="eyebrow"><a href="/movies/{{.Movie.ID}}#season-{{.Episode.Season}}">{{.Movie.Title}}</a></p>
+      <h1>{{.Episode.Name}}</h1>
+      <p>
+        T{{.Episode.Season}}E{{.Episode.Number}}
+        {{if .Episode.AirDate}}· {{.Episode.AirDate}}{{end}}
+        {{if .Episode.Runtime}}· {{.Episode.Runtime}} min{{end}}
+        {{if .Episode.Watched}}· <strong>{{call .T "series.watched"}}</strong>{{end}}
+      </p>
+    </div>
+    <form method="post" action="/movies/{{.Movie.ID}}/episodes">
+      <input type="hidden" name="season" value="{{.Episode.Season}}">
+      <input type="hidden" name="number" value="{{.Episode.Number}}">
+      <input type="hidden" name="watched" value="{{if .Episode.Watched}}0{{else}}1{{end}}">
+      <button type="submit" class="{{if .Episode.Watched}}btn{{else}}btn--primary{{end}}">
+        {{if .Episode.Watched}}{{call .T "series.mark_unwatched"}}{{else}}{{call .T "series.mark_watched"}}{{end}}
+      </button>
+    </form>
+  </div>
+
+  {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
+
+  {{if .Episode.Overview}}<p class="detail__overview">{{.Episode.Overview}}</p>{{end}}
+
+  {{if .Review}}
+    {{if .Episode.Spoiler}}
+      <details class="review review--spoiler">
+        <summary>{{call .T "state.reveal_spoiler"}}</summary>
+        <div class="review__body">{{.Review}}</div>
+      </details>
+    {{else}}
+      <div class="review">{{.Review}}</div>
+    {{end}}
+  {{end}}
+
+  <section class="panel" aria-labelledby="ep-state">
+    <h2 id="ep-state">{{call .T "episode.notes"}}</h2>
+    <form method="post" action="/movies/{{.Movie.ID}}/episodes/{{.Episode.Season}}/{{.Episode.Number}}">
+      <div class="form-row">
+        <div class="field">
+          <label for="e-rating">{{call .T "state.rating"}}</label>
+          <input id="e-rating" name="rating" type="number" min="1" max="10" value="{{if .Episode.Rating}}{{.Episode.Rating}}{{end}}" placeholder="—">
+        </div>
+      </div>
+      <div class="field">
+        <label for="e-review">{{call .T "state.review"}}</label>
+        <textarea id="e-review" name="review" rows="5" placeholder="{{call .T "episode.review_ph"}}">{{.Episode.Review}}</textarea>
+        <span class="field__hint">{{call .T "episode.review_hint"}}</span>
+      </div>
+      <div class="form-actions">
+        <label class="check"><input type="checkbox" name="spoiler"{{if .Episode.Spoiler}} checked{{end}}> {{call .T "state.spoiler"}}</label>
+        <span class="spacer"></span>
+        <button type="submit" class="btn--primary">{{call .T "state.save"}}</button>
+      </div>
+    </form>
+  </section>
+
+  <p><a class="btn ghost" href="/movies/{{.Movie.ID}}#season-{{.Episode.Season}}">← {{call .T "episode.back"}}</a></p>
+</main>
+{{template "foot" .}}
+</body>
+</html>
+{{end}}
