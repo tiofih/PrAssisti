@@ -68,6 +68,13 @@
 
         <div class="filters__row">
           <div class="field">
+            <label for="f-tag">{{call .T "filter.tag"}}</label>
+            <input id="f-tag" name="tag" value="{{if .Filter.Tags}}{{index .Filter.Tags 0}}{{end}}" list="all-tags" placeholder="{{call .T "filter.tag_ph"}}" autocomplete="off">
+            <datalist id="all-tags">
+              {{range .Tags}}<option value="{{.}}">{{end}}
+            </datalist>
+          </div>
+          <div class="field">
             <label for="f-director">{{call .T "filter.director"}}</label>
             <input id="f-director" name="director" value="{{.Filter.Director}}" placeholder="{{call .T "filter.director_ph"}}" autocomplete="off">
           </div>

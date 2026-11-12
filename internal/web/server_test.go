@@ -994,3 +994,28 @@ func TestInputFromTMDBKeepsGenres(t *testing.T) {
 		t.Fatalf("Genres = %q", in.Genres)
 	}
 }
+
+func TestTagFilterRenders(t *testing.T) {
+	fake := &fakeCatalog{
+		movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}},
+		tags:   []string{"brasileiro", "noir"},
+	}
+	srv := newServer(t, fake)
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies?tag=brasileiro", nil))
+	body := rec.Body.String()
+
+	if fake.lastFilter.Tags[0] != "brasileiro" {
+		t.Fatalf("filtro repassado = %+v", fake.lastFilter.Tags)
+	}
+	if !strings.Contains(body, `id="f-tag"`) || !strings.Contains(body, `value="brasileiro"`) {
+		t.Fatalf("campo de tag ausente ou sem valor")
+	}
+	if !strings.Contains(body, `datalist id="all-tags"`) || !strings.Contains(body, `value="noir"`) {
+		t.Fatalf("autocomplete de tags ausente")
+	}
+	// conta como filtro de texto (badge do Mais filtros)
+	if !strings.Contains(body, `class="filter-count">1<`) {
+		t.Fatalf("tag deveria contar no badge")
+	}
+}

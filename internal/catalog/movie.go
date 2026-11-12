@@ -123,6 +123,7 @@ type Filter struct {
 	Director  string
 	Actor     string
 	Status    string
+	Tags      []string
 	Sort      string
 	Limit     int
 	Offset    int
@@ -159,6 +160,7 @@ func (f Filter) ActiveCount() int {
 	if f.MinRating > 0 {
 		n++
 	}
+	n += len(f.Tags)
 	return n
 }
 
@@ -180,6 +182,7 @@ func (f Filter) TextFilterCount() int {
 	if f.MinRating > 0 {
 		n++
 	}
+	n += len(f.Tags)
 	return n
 }
 
@@ -260,6 +263,10 @@ func (f Filter) ListQuery(locale string, userID int64) (string, []any) {
 	if f.Actor != "" {
 		add("%"+f.Actor+"%", "EXISTS (SELECT 1 FROM credits c JOIN people p ON p.id = c.person_id WHERE c.movie_id = m.id AND c.role = 'actor' AND unaccent(p.name) ILIKE unaccent($%d))")
 	}
+	// Uma condição por tag: várias tags significam "tem todas" (AND).
+	for _, tag := range f.Tags {
+		add(tag, "EXISTS (SELECT 1 FROM movie_tags mt JOIN tags t ON t.id = mt.tag_id WHERE mt.movie_id = m.id AND unaccent(lower(t.name)) = unaccent(lower($%d)))")
+	}
 
 	where := ""
 	if len(conds) > 0 {
@@ -285,6 +292,15 @@ func FilterFromValues(v map[string][]string) Filter {
 		}
 		return ""
 	}
+	all := func(key string) []string {
+		out := make([]string, 0, len(v[key]))
+		for _, raw := range v[key] {
+			if s := strings.TrimSpace(raw); s != "" {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
 	atoi := func(key string) int {
 		n, _ := strconv.Atoi(get(key))
 		return n
@@ -298,6 +314,7 @@ func FilterFromValues(v map[string][]string) Filter {
 		YearTo:    atoi("year_to"),
 		MinRating: atoi("min_rating"),
 		Status:    get("status"),
+		Tags:      all("tag"),
 		Director:  get("director"),
 		Actor:     get("actor"),
 		Sort:      get("sort"),
