@@ -313,6 +313,28 @@ func (fakeAuth) UserForSession(_ context.Context, token string) (int64, error) {
 
 func (fakeAuth) DeleteSession(context.Context, string) error { return nil }
 
+func (fakeAuth) ChangePassword(context.Context, int64, string, string) error { return nil }
+
+func (fakeAuth) User(_ context.Context, id int64) (auth.User, error) {
+	return auth.User{ID: id, Username: "user", IsAdmin: true}, nil
+}
+
+func (f *fakeAuthWithPassword) ChangePassword(_ context.Context, _ int64, current, next string) error {
+	f.current, f.next = current, next
+	if current != "pass" {
+		return auth.ErrInvalidCredentials
+	}
+	if len(next) < auth.MinPasswordLength {
+		return auth.ErrWeakPassword
+	}
+	return nil
+}
+
+type fakeAuthWithPassword struct {
+	fakeAuth
+	current, next string
+}
+
 func newServerWithAuth(t *testing.T, cat Catalog) *Server {
 	t.Helper()
 	bundle, err := i18n.New("pt-BR")
@@ -1017,5 +1039,78 @@ func TestTagFilterRenders(t *testing.T) {
 	// conta como filtro de texto (badge do Mais filtros)
 	if !strings.Contains(body, `class="filter-count">1<`) {
 		t.Fatalf("tag deveria contar no badge")
+	}
+}
+
+func newServerWithPasswordAuth(t *testing.T, cat Catalog) (*Server, *fakeAuthWithPassword) {
+	t.Helper()
+	bundle, err := i18n.New("pt-BR")
+	if err != nil {
+		t.Fatalf("i18n.New() error = %v", err)
+	}
+	fa := &fakeAuthWithPassword{}
+	srv, err := New(cat, nil, bundle, "pt-BR", 1, "", fa, false)
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	return srv, fa
+}
+
+func TestSettingsPageShowsAccount(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/settings", nil))
+	body := rec.Body.String()
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if !strings.Contains(body, `id="p-current"`) || !strings.Contains(body, "/settings/password") {
+		t.Fatalf("formulário de senha ausente")
+	}
+	if !strings.Contains(body, "Configurações") {
+		t.Fatalf("título ausente")
+	}
+}
+
+func TestChangePasswordFlow(t *testing.T) {
+	srv, fa := newServerWithPasswordAuth(t, &fakeCatalog{})
+	req := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	req.AddCookie(&http.Cookie{Name: "prassisti_session", Value: "tok"})
+
+	// senha atual errada
+	rec := httptest.NewRecorder()
+	post := httptest.NewRequest(http.MethodPost, "/settings/password",
+		strings.NewReader("current=errada&new=novasenha&confirm=novasenha"))
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	post.AddCookie(&http.Cookie{Name: "prassisti_session", Value: "tok"})
+	srv.Routes().ServeHTTP(rec, post)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Senha atual incorreta") {
+		t.Fatalf("senha errada: status=%d", rec.Code)
+	}
+
+	// confirmação diferente
+	rec = httptest.NewRecorder()
+	post = httptest.NewRequest(http.MethodPost, "/settings/password",
+		strings.NewReader("current=pass&new=novasenha&confirm=outra"))
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	post.AddCookie(&http.Cookie{Name: "prassisti_session", Value: "tok"})
+	srv.Routes().ServeHTTP(rec, post)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "não conferem") {
+		t.Fatalf("confirmação: status=%d", rec.Code)
+	}
+
+	// sucesso
+	rec = httptest.NewRecorder()
+	post = httptest.NewRequest(http.MethodPost, "/settings/password",
+		strings.NewReader("current=pass&new=novasenha&confirm=novasenha"))
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	post.AddCookie(&http.Cookie{Name: "prassisti_session", Value: "tok"})
+	srv.Routes().ServeHTTP(rec, post)
+	if rec.Code != http.StatusSeeOther || fa.next != "novasenha" {
+		t.Fatalf("sucesso: status=%d next=%q", rec.Code, fa.next)
+	}
+	if loc := rec.Header().Get("Location"); !strings.Contains(loc, "flash=password") {
+		t.Fatalf("Location = %q", loc)
 	}
 }

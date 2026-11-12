@@ -454,5 +454,53 @@
   },
   "filter.tag_ph": {
     "other": "e.g. comfort watch"
+  },
+  "nav.settings": {
+    "other": "Settings"
+  },
+  "settings.title": {
+    "other": "Settings"
+  },
+  "settings.subtitle": {
+    "other": "Your account and whatever else needs tuning."
+  },
+  "settings.account": {
+    "other": "Your account"
+  },
+  "settings.username": {
+    "other": "Username"
+  },
+  "settings.admin": {
+    "other": "admin"
+  },
+  "settings.password": {
+    "other": "Password"
+  },
+  "settings.password_current": {
+    "other": "Current password"
+  },
+  "settings.password_new": {
+    "other": "New password"
+  },
+  "settings.password_confirm": {
+    "other": "Repeat new password"
+  },
+  "settings.password_hint": {
+    "other": "At least 8 characters."
+  },
+  "settings.password_save": {
+    "other": "Change password"
+  },
+  "settings.password_wrong": {
+    "other": "Current password is wrong."
+  },
+  "settings.password_short": {
+    "other": "New password needs at least 8 characters."
+  },
+  "settings.password_mismatch": {
+    "other": "New passwords do not match."
+  },
+  "flash.password_changed": {
+    "other": "Password changed."
   }
 }

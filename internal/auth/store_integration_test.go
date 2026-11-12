@@ -71,3 +71,92 @@ func TestStoreAuth(t *testing.T) {
 		t.Fatalf("após logout = %v", err)
 	}
 }
+
+func TestChangePasswordAgainstPostgres(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE users RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+
+	store := NewStore(pool)
+	if _, err := store.EnsureUser(ctx, "dono", "senha-antiga", true); err != nil {
+		t.Fatalf("EnsureUser: %v", err)
+	}
+
+	// senha curta é recusada
+	if err := store.ChangePassword(ctx, 1, "senha-antiga", "curta"); !errors.Is(err, ErrWeakPassword) {
+		t.Fatalf("esperava ErrWeakPassword, veio %v", err)
+	}
+	// senha atual errada é recusada
+	if err := store.ChangePassword(ctx, 1, "errada", "senha-nova-boa"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("esperava ErrInvalidCredentials, veio %v", err)
+	}
+	// troca válida
+	if err := store.ChangePassword(ctx, 1, "senha-antiga", "senha-nova-boa"); err != nil {
+		t.Fatalf("ChangePassword: %v", err)
+	}
+	// a antiga não autentica mais, a nova sim
+	if _, err := store.Authenticate(ctx, "dono", "senha-antiga"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("senha antiga ainda autentica")
+	}
+	if id, err := store.Authenticate(ctx, "dono", "senha-nova-boa"); err != nil || id != 1 {
+		t.Fatalf("senha nova falhou: %v", err)
+	}
+}
+
+func TestEnsureAdminPromotesExistingUser(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE users RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	// usuário criado antes da coluna existir: sem admin
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'dono')`); err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+
+	store := NewStore(pool)
+	if err := store.EnsureAdmin(ctx, "dono"); err != nil {
+		t.Fatalf("EnsureAdmin: %v", err)
+	}
+	user, err := store.User(ctx, 1)
+	if err != nil {
+		t.Fatalf("User: %v", err)
+	}
+	if !user.IsAdmin {
+		t.Fatalf("usuário de bootstrap deveria virar admin")
+	}
+}
