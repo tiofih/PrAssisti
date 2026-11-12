@@ -3,10 +3,10 @@
     "other": "Backlog de Filmes"
   },
   "nav.movies": {
-    "other": "Filmes"
+    "other": "Biblioteca"
   },
   "movies.empty": {
-    "other": "Nada com esses filtros. Limpe a busca ou adicione um filme novo."
+    "other": "Nada com esses filtros. Limpe a busca ou adicione um filme à biblioteca."
   },
   "filter.search": {
     "other": "Buscar por título"
@@ -138,7 +138,7 @@
     "other": "Estatísticas"
   },
   "stats.total": {
-    "other": "Catálogo"
+    "other": "Biblioteca"
   },
   "stats.watched": {
     "other": "assistidos"
@@ -243,7 +243,7 @@
     "other": "Navegação principal"
   },
   "movies.subtitle": {
-    "other": "Seu catálogo, na ordem em que você lembrar dele."
+    "other": "Sua biblioteca, na ordem em que você lembrar dela."
   },
   "movies.empty_title": {
     "other": "Nenhum filme aqui"
@@ -276,10 +276,10 @@
     "other": "na fila"
   },
   "queue.empty_hint": {
-    "other": "Nada enfileirado ainda. Escolha um filme no catálogo e adicione à fila."
+    "other": "Nada enfileirado ainda. Escolha um filme na biblioteca e adicione à fila."
   },
   "queue.empty_cta": {
-    "other": "Ver catálogo"
+    "other": "Ver biblioteca"
   },
   "movie.poster_alt": {
     "other": "Pôster de"
@@ -315,7 +315,7 @@
     "other": "Zona de risco"
   },
   "form.danger_hint": {
-    "other": "Excluir remove o filme do catálogo. Não há como desfazer."
+    "other": "Excluir remove o filme da biblioteca. Não há como desfazer."
   },
   "new.subtitle": {
     "other": "Busque no TMDB para preencher tudo — ou digite à mão."
@@ -336,7 +336,7 @@
     "other": "Um retrato do que já passou pela sala."
   },
   "stats.summary": {
-    "other": "Resumo do catálogo"
+    "other": "Resumo da biblioteca"
   },
   "flash.queued": {
     "other": "Adicionado à fila."
@@ -420,13 +420,13 @@
     "other": "Mais curtos"
   },
   "form.add": {
-    "other": "Adicionar à lista"
+    "other": "Adicionar à biblioteca"
   },
   "form.view": {
     "other": "Ver o filme"
   },
   "flash.added": {
-    "other": "Adicionado à lista."
+    "other": "Adicionado à biblioteca."
   },
   "tags.title": {
     "other": "Tags"
@@ -558,7 +558,7 @@
     "other": "TMDB"
   },
   "preview.not_saved": {
-    "other": "Ainda não está na sua lista — é só uma prévia."
+    "other": "Ainda não está na sua biblioteca — é só uma prévia."
   },
   "preview.back": {
     "other": "Voltar para a busca"

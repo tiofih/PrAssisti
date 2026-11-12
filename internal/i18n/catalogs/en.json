@@ -3,10 +3,10 @@
     "other": "Movie Backlog"
   },
   "nav.movies": {
-    "other": "Movies"
+    "other": "Library"
   },
   "movies.empty": {
-    "other": "Nothing with these filters. Clear the search or add a new movie."
+    "other": "Nothing with these filters. Clear the search or add a movie to your library."
   },
   "filter.search": {
     "other": "Search by title"
@@ -138,7 +138,7 @@
     "other": "Statistics"
   },
   "stats.total": {
-    "other": "Catalog"
+    "other": "Library"
   },
   "stats.watched": {
     "other": "watched"
@@ -243,7 +243,7 @@
     "other": "Main navigation"
   },
   "movies.subtitle": {
-    "other": "Your catalog, in the order you'll remember it."
+    "other": "Your library, in the order you'll remember it."
   },
   "movies.empty_title": {
     "other": "No movies here"
@@ -276,10 +276,10 @@
     "other": "queued"
   },
   "queue.empty_hint": {
-    "other": "Nothing queued yet. Pick a movie from the catalog and add it to the queue."
+    "other": "Nothing queued yet. Pick a movie from your library and add it to the queue."
   },
   "queue.empty_cta": {
-    "other": "Browse catalog"
+    "other": "Browse library"
   },
   "movie.poster_alt": {
     "other": "Poster for"
@@ -315,7 +315,7 @@
     "other": "Danger zone"
   },
   "form.danger_hint": {
-    "other": "Deleting removes the movie from the catalog. This cannot be undone."
+    "other": "Deleting removes the movie from your library. This cannot be undone."
   },
   "new.subtitle": {
     "other": "Search TMDB to fill everything in — or type it yourself."
@@ -336,7 +336,7 @@
     "other": "A portrait of what has passed through the room."
   },
   "stats.summary": {
-    "other": "Catalog summary"
+    "other": "Library summary"
   },
   "flash.queued": {
     "other": "Added to the queue."
@@ -420,13 +420,13 @@
     "other": "Shortest"
   },
   "form.add": {
-    "other": "Add to list"
+    "other": "Add to library"
   },
   "form.view": {
     "other": "Open movie"
   },
   "flash.added": {
-    "other": "Added to the list."
+    "other": "Added to your library."
   },
   "tags.title": {
     "other": "Tags"
@@ -558,7 +558,7 @@
     "other": "TMDB"
   },
   "preview.not_saved": {
-    "other": "Not in your list yet — this is a preview."
+    "other": "Not in your library yet — this is a preview."
   },
   "preview.back": {
     "other": "Back to search"

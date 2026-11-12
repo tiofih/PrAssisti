@@ -771,7 +771,7 @@ func TestNewPageRendersTMDBResults(t *testing.T) {
 	if !strings.Contains(body, `name="tmdb_id" value="446159"`) || !strings.Contains(body, "Bacurau") {
 		t.Fatalf("resultado do TMDB não renderizado:\n%s", body)
 	}
-	if !strings.Contains(body, "Adicionar à lista") || !strings.Contains(body, "Ver o filme") {
+	if !strings.Contains(body, "Adicionar à biblioteca") || !strings.Contains(body, "Ver o filme") {
 		t.Fatalf("resultado sem os dois botões esperados")
 	}
 	// "Ver o filme" é link para a prévia: não pode cadastrar nada
@@ -1003,7 +1003,7 @@ func TestNewPageShowsAddedFlash(t *testing.T) {
 	rec := httptest.NewRecorder()
 	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/new?flash=added", nil))
 	body := rec.Body.String()
-	if !strings.Contains(body, `class="flash"`) || !strings.Contains(body, "Adicionado à lista") {
+	if !strings.Contains(body, `class="flash"`) || !strings.Contains(body, "Adicionado à biblioteca") {
 		t.Fatalf("confirmação de adição ausente:\n%s", body)
 	}
 }
@@ -1329,7 +1329,7 @@ func TestPreviewDoesNotTouchCatalog(t *testing.T) {
 	if !strings.Contains(body, "Bacurau") || !strings.Contains(body, "Faroeste") || !strings.Contains(body, "132 min") {
 		t.Fatalf("prévia sem os dados do TMDB:\n%s", body)
 	}
-	if !strings.Contains(body, `name="tmdb_id" value="446159"`) || !strings.Contains(body, "Adicionar à lista") {
+	if !strings.Contains(body, `name="tmdb_id" value="446159"`) || !strings.Contains(body, "Adicionar à biblioteca") {
 		t.Fatalf("prévia precisa oferecer o botão de adicionar")
 	}
 	// nada foi criado
@@ -1404,4 +1404,35 @@ func TestMovieQueueToolbarReflectsState(t *testing.T) {
 			t.Fatalf("estado do backup não refletido:\n%s", body)
 		}
 	})
+}
+
+func TestNewMovieHasSingleEntryPoint(t *testing.T) {
+	// Um "Novo filme" só: botão no cabeçalho da Biblioteca, sem repetir na nav.
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies", nil))
+	body := rec.Body.String()
+
+	if n := strings.Count(body, "Novo filme"); n != 1 {
+		t.Fatalf("esperava 1 ocorrência de \"Novo filme\", achei %d", n)
+	}
+	if !strings.Contains(body, `class="btn btn--primary" href="/movies/new"`) {
+		t.Fatalf("botão primário ausente no cabeçalho")
+	}
+	if strings.Contains(body, `class="site-nav"`) && strings.Contains(body, `href="/movies/new" {{if eq .Nav "new"}}`) {
+		t.Fatalf("nav não deveria ter o link de novo filme")
+	}
+}
+
+func TestOtherPagesStillReachLibrary(t *testing.T) {
+	// Sem o link na nav, o caminho para adicionar é pela Biblioteca — que
+	// continua na nav de todas as páginas.
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/queue", nil))
+	body := rec.Body.String()
+
+	if !strings.Contains(body, `href="/movies" `) && !strings.Contains(body, `href="/movies"`) {
+		t.Fatalf("nav sem link para a Biblioteca")
+	}
 }

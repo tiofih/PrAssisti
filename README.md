@@ -4,7 +4,7 @@
 
 Catálogo de filmes self-hosted (nome do repo: `tiofih/PrAssisti`).
 
-App self-hosted de catálogo/fila de filmes, em Go + Postgres, com Markdown como
+App self-hosted de biblioteca/fila de filmes, em Go + Postgres, com Markdown como
 formato de dados e sync bidirecional com o vault Obsidian.
 
 ## Stack
