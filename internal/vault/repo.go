@@ -28,6 +28,8 @@ type MovieState struct {
 	SourceLabel string
 	SourceURL   string
 	Kind        string
+	MediaType   string
+	Seasons     []SeasonState
 	Assisted    bool
 	Rating      int
 	Review      string
@@ -59,6 +61,7 @@ SELECT m.id,
        COALESCE(m.kind, 'filmes') AS kind,
        COALESCE(m.file_hash, '') AS file_hash,
        m.updated_at,
+       COALESCE(m.media_type, 'movie') AS media_type,
        COALESCE(um.status, '') AS status,
        COALESCE(um.rating, 0) AS rating,
        COALESCE(um.review, '') AS review,
@@ -68,6 +71,21 @@ LEFT JOIN movie_titles mt ON mt.movie_id = m.id AND mt.locale = 'pt-BR'
 LEFT JOIN user_movies um ON um.movie_id = m.id AND um.user_id = $2
 WHERE m.file_path = $1`
 
+// SeasonState é uma temporada com os episódios e o que já foi visto.
+type SeasonState struct {
+	Number   int
+	Name     string
+	Episodes []EpisodeState
+}
+
+// EpisodeState é um episódio na visão do vault.
+type EpisodeState struct {
+	Season  int
+	Number  int
+	Name    string
+	Watched bool
+}
+
 func (r *Repository) GetByPath(ctx context.Context, path string, userID int64) (*MovieState, error) {
 	var (
 		s      MovieState
@@ -75,7 +93,7 @@ func (r *Repository) GetByPath(ctx context.Context, path string, userID int64) (
 	)
 	err := r.pool.QueryRow(ctx, movieStateQuery, path, userID).Scan(
 		&s.ID, &s.Title, &s.Year, &s.Poster, &s.Synopsis, &s.SourceLabel,
-		&s.SourceURL, &s.Kind, &s.FileHash, &s.UpdatedAt, &status,
+		&s.SourceURL, &s.Kind, &s.FileHash, &s.UpdatedAt, &s.MediaType, &status,
 		&s.Rating, &s.Review, &s.Spoiler,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -85,7 +103,56 @@ func (r *Repository) GetByPath(ctx context.Context, path string, userID int64) (
 		return nil, fmt.Errorf("get movie by path: %w", err)
 	}
 	s.Assisted = status == "watched"
+	if s.MediaType == "series" {
+		seasons, err := r.seasonsFor(ctx, userID, s.ID)
+		if err != nil {
+			return nil, err
+		}
+		s.Seasons = seasons
+	}
 	return &s, nil
+}
+
+// seasonsFor carrega temporadas e episódios com o estado de "visto" do usuário.
+func (r *Repository) seasonsFor(ctx context.Context, userID, seriesID int64) ([]SeasonState, error) {
+	rows, err := r.pool.Query(ctx, `
+SELECT se.number, COALESCE(se.name, ''),
+       COALESCE(ep.number, 0), COALESCE(ep.name, ''),
+       (ue.watched_at IS NOT NULL) AS watched
+FROM seasons se
+LEFT JOIN episodes ep
+       ON ep.series_id = se.series_id AND ep.season = se.number
+LEFT JOIN user_episodes ue
+       ON ue.series_id = se.series_id AND ue.season = ep.season
+      AND ue.number = ep.number AND ue.user_id = $2
+WHERE se.series_id = $1
+ORDER BY se.number, ep.number`, seriesID, userID)
+	if err != nil {
+		return nil, fmt.Errorf("seasons for vault: %w", err)
+	}
+	defer rows.Close()
+
+	var seasons []SeasonState
+	for rows.Next() {
+		var (
+			number  int
+			name    string
+			epNum   int
+			epName  string
+			watched bool
+		)
+		if err := rows.Scan(&number, &name, &epNum, &epName, &watched); err != nil {
+			return nil, fmt.Errorf("scan season: %w", err)
+		}
+		if len(seasons) == 0 || seasons[len(seasons)-1].Number != number {
+			seasons = append(seasons, SeasonState{Number: number, Name: name})
+		}
+		if epNum > 0 {
+			last := &seasons[len(seasons)-1]
+			last.Episodes = append(last.Episodes, EpisodeState{Season: number, Number: epNum, Name: epName, Watched: watched})
+		}
+	}
+	return seasons, rows.Err()
 }
 
 func (r *Repository) GetBase(ctx context.Context, path string) (BaseState, error) {
@@ -131,8 +198,8 @@ func (r *Repository) UpsertFromFilm(ctx context.Context, userID int64, f Film) (
 
 	var id int64
 	err = tx.QueryRow(ctx, `
-INSERT INTO movies (original_title, release_year, poster_path, overview_pt, file_path, file_hash, kind, source_label, source_url)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO movies (original_title, release_year, poster_path, overview_pt, file_path, file_hash, kind, source_label, source_url, media_type)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (file_path) DO UPDATE SET
     original_title = EXCLUDED.original_title,
     release_year   = EXCLUDED.release_year,
@@ -142,10 +209,11 @@ ON CONFLICT (file_path) DO UPDATE SET
     kind           = EXCLUDED.kind,
     source_label   = EXCLUDED.source_label,
     source_url     = EXCLUDED.source_url,
+    media_type     = EXCLUDED.media_type,
     updated_at     = now()
 RETURNING id`,
 		f.Title, nullIfZero(f.Year), nullIfEmpty(f.Poster), nullIfEmpty(f.Synopsis),
-		f.Path, f.Hash, f.Type, nullIfEmpty(f.SourceLabel), nullIfEmpty(f.SourceURL),
+		f.Path, f.Hash, f.Type, nullIfEmpty(f.SourceLabel), nullIfEmpty(f.SourceURL), mediaTypeOrMovie(f),
 	).Scan(&id)
 	if err != nil {
 		return 0, fmt.Errorf("upsert movie: %w", err)
@@ -166,6 +234,15 @@ INSERT INTO user_movies (user_id, movie_id, status) VALUES ($1, $2, $3)
 ON CONFLICT (user_id, movie_id) DO UPDATE SET status = EXCLUDED.status, updated_at = now()`,
 		userID, id, status); err != nil {
 		return 0, fmt.Errorf("upsert user movie: %w", err)
+	}
+
+	// Série: a nota é a fonte do "visto" dos episódios. Só aplica quando a nota
+	// lista todos os episódios que o banco conhece — uma nota parcial (podada à
+	// mão) não pode zerar o progresso.
+	if f.MediaType == "series" && len(f.Episodes) > 0 {
+		if err := applyEpisodeMarks(ctx, tx, userID, id, f.Episodes); err != nil {
+			return 0, err
+		}
 	}
 
 	// As tags da nota deixam de ser descartadas: viram tags do filme.
@@ -279,4 +356,46 @@ func (r *Repository) BackfillContent(ctx context.Context, path, content string) 
 	}
 	_, err := r.pool.Exec(ctx, `UPDATE sync_files SET content = $2 WHERE path = $1 AND (content IS NULL OR content = '')`, path, content)
 	return err
+}
+
+// mediaTypeOrMovie normaliza o media_type vindo da nota.
+func mediaTypeOrMovie(f Film) string {
+	if f.MediaType == "series" {
+		return "series"
+	}
+	return "movie"
+}
+
+// applyEpisodeMarks espelha o estado dos checkboxes da nota em user_episodes.
+func applyEpisodeMarks(ctx context.Context, tx pgx.Tx, userID, seriesID int64, marks []EpisodeState) error {
+	var total int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM episodes WHERE series_id = $1`, seriesID).Scan(&total); err != nil {
+		return fmt.Errorf("count episodes: %w", err)
+	}
+	if total == 0 || len(marks) != total {
+		// Nota não bate com o banco (episódio novo no TMDB, nota podada, etc.):
+		// não mexe, para não perder progresso silenciosamente.
+		return nil
+	}
+
+	for _, mark := range marks {
+		if mark.Watched {
+			if _, err := tx.Exec(ctx, `
+INSERT INTO user_episodes (user_id, series_id, season, number, watched_at)
+VALUES ($1, $2, $3, $4, now())
+ON CONFLICT (user_id, series_id, season, number) DO UPDATE SET watched_at = now()`,
+				userID, seriesID, mark.Season, mark.Number); err != nil {
+				return fmt.Errorf("mark episode: %w", err)
+			}
+			continue
+		}
+		// Desmarcado na nota: limpa só o watched_at, preservando nota/resenha.
+		if _, err := tx.Exec(ctx, `
+UPDATE user_episodes SET watched_at = NULL
+WHERE user_id = $1 AND series_id = $2 AND season = $3 AND number = $4`,
+			userID, seriesID, mark.Season, mark.Number); err != nil {
+			return fmt.Errorf("unmark episode: %w", err)
+		}
+	}
+	return nil
 }

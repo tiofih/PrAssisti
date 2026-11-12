@@ -24,6 +24,8 @@ type Film struct {
 	SourceLabel string
 	SourceURL   string
 	Assisted    bool
+	MediaType   string
+	Episodes    []EpisodeState
 	Type        string
 	Tags        []string
 	Hash        string
@@ -105,6 +107,8 @@ func ParseNote(rel string, data []byte) (Film, error) {
 		SourceLabel: note.SourceLabel,
 		SourceURL:   note.SourceURL,
 		Assisted:    note.Assisted(),
+		MediaType:   mediaTypeOf(note),
+		Episodes:    episodeMarks(note),
 		Type:        stringField(note.Frontmatter, "tipo"),
 		Tags:        stringSliceField(note.Frontmatter, "tags"),
 		Hash:        Hash(data),
@@ -165,4 +169,20 @@ func stringSliceField(fm map[string]any, key string) []string {
 		return []string{v}
 	}
 	return nil
+}
+
+// mediaTypeOf lê o media_type do frontmatter; ausente = filme.
+func mediaTypeOf(n markdown.Note) string {
+	if v, ok := n.Frontmatter["media_type"].(string); ok && v != "" {
+		return v
+	}
+	return "movie"
+}
+
+// episodeMarks devolve os episódios marcados na nota (só de série).
+func episodeMarks(n markdown.Note) []EpisodeState {
+	if mediaTypeOf(n) != "series" {
+		return nil
+	}
+	return ParseEpisodeLines(n.Body)
 }

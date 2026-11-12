@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/tiofih/PrAssisti/internal/markdown"
 )
@@ -32,6 +33,9 @@ func RenderFilm(m MovieState) ([]byte, error) {
 	if m.Review != "" {
 		fm["resenha"] = m.Review
 	}
+	if m.MediaType == "series" {
+		fm["media_type"] = "series"
+	}
 
 	title := m.Title
 	if m.Year > 0 {
@@ -44,6 +48,11 @@ func RenderFilm(m MovieState) ([]byte, error) {
 		Synopsis:    m.Synopsis,
 		SourceLabel: m.SourceLabel,
 		SourceURL:   m.SourceURL,
+	}
+	// Série carrega o progresso no corpo, como checkbox do Obsidian: é legível,
+	// clicável e o import consegue reler.
+	if m.MediaType == "series" && len(m.Seasons) > 0 {
+		note.Sections = RenderSeasons(m.Seasons)
 	}
 	return note.Render()
 }
@@ -99,4 +108,45 @@ func (m MovieState) RenderHash() (string, error) {
 		return "", err
 	}
 	return Hash(data), nil
+}
+
+// RenderSeasons monta o bloco de temporadas/episódios em Markdown.
+func RenderSeasons(seasons []SeasonState) string {
+	var b strings.Builder
+	b.WriteString("## Temporadas\n")
+	for _, season := range seasons {
+		b.WriteString("\n### ")
+		if season.Name != "" {
+			b.WriteString(season.Name)
+		} else {
+			fmt.Fprintf(&b, "Temporada %d", season.Number)
+		}
+		b.WriteString("\n")
+		for _, ep := range season.Episodes {
+			mark := " "
+			if ep.Watched {
+				mark = "x"
+			}
+			fmt.Fprintf(&b, "- [%s] T%dE%d — %s\n", mark, season.Number, ep.Number, ep.Name)
+		}
+	}
+	return b.String()
+}
+
+// episodeLineRe casa "- [x] T1E2 — nome" (o nome é opcional).
+var episodeLineRe = regexp.MustCompile(`^-\s*\[(x|X| )\]\s*T(\d+)E(\d+)`)
+
+// ParseEpisodeLines extrai temporada/número/estado dos episódios do corpo.
+func ParseEpisodeLines(body string) []EpisodeState {
+	var out []EpisodeState
+	for _, line := range strings.Split(body, "\n") {
+		m := episodeLineRe.FindStringSubmatch(strings.TrimSpace(line))
+		if m == nil {
+			continue
+		}
+		season, _ := strconv.Atoi(m[2])
+		number, _ := strconv.Atoi(m[3])
+		out = append(out, EpisodeState{Season: season, Number: number, Watched: m[1] != " "})
+	}
+	return out
 }
