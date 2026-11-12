@@ -50,6 +50,9 @@ type fakeCatalog struct {
 
 func (f *fakeCatalog) List(_ context.Context, _ string, _ int64, filter catalog.Filter) ([]catalog.Movie, error) {
 	f.lastFilter = filter
+	if filter.Limit > 0 && len(f.movies) > filter.Limit {
+		return f.movies[:filter.Limit], f.err
+	}
 	return f.movies, f.err
 }
 
@@ -1553,5 +1556,68 @@ func TestListNotFound(t *testing.T) {
 	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/lists/99", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+}
+
+func TestMoviesFragmentReturnsOnlyCards(t *testing.T) {
+	movies := make([]catalog.Movie, catalog.DefaultLimit+1)
+	for i := range movies {
+		movies[i] = catalog.Movie{ID: int64(i + 1), Title: "Filme " + strconv.Itoa(i+1)}
+	}
+	srv := newServer(t, &fakeCatalog{movies: movies})
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies?fragment=1", nil))
+	body := rec.Body.String()
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if strings.Contains(body, "<!doctype html>") || strings.Contains(body, `class="site-header"`) {
+		t.Fatalf("fragmento não pode trazer a página inteira")
+	}
+	if !strings.Contains(body, `class="card"`) || !strings.Contains(body, "Filme 1") {
+		t.Fatalf("fragmento sem os cards:\n%s", body)
+	}
+	if strings.Contains(body, "Filme 25") {
+		t.Fatalf("fragmento vazou a linha de sondagem")
+	}
+	// o fragmento carrega o próximo sentinela para a rolagem encadear
+	if !strings.Contains(body, `id="scroll-sentinel"`) || !strings.Contains(body, "page=2") {
+		t.Fatalf("fragmento sem o sentinela da próxima página")
+	}
+}
+
+func TestMoviesPageHasScrollSentinel(t *testing.T) {
+	movies := make([]catalog.Movie, catalog.DefaultLimit+1)
+	for i := range movies {
+		movies[i] = catalog.Movie{ID: int64(i + 1), Title: "Filme " + strconv.Itoa(i+1)}
+	}
+	srv := newServer(t, &fakeCatalog{movies: movies})
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies", nil))
+	body := rec.Body.String()
+
+	if !strings.Contains(body, `data-next="/movies?page=2"`) {
+		t.Fatalf("sentinela ausente ou sem a próxima página:\n%s", body)
+	}
+	if !strings.Contains(body, "IntersectionObserver") {
+		t.Fatalf("script de rolagem ausente")
+	}
+	// o pager continua na página como fallback sem JS
+	if !strings.Contains(body, `rel="next"`) {
+		t.Fatalf("pager deveria continuar como fallback")
+	}
+}
+
+func TestLastPageHasNoSentinel(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Único"}}})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies", nil))
+	body := rec.Body.String()
+
+	if strings.Contains(body, `id="scroll-sentinel"`) {
+		t.Fatalf("última página não deveria ter sentinela")
 	}
 }
