@@ -63,6 +63,30 @@ func (s *Source) Search(ctx context.Context, query string, year int) ([]Movie, e
 	return c.Search(ctx, query, year)
 }
 
+func (s *Source) SearchTV(ctx context.Context, query string) ([]TVShow, error) {
+	c, err := s.current()
+	if err != nil {
+		return nil, err
+	}
+	return c.SearchTV(ctx, query)
+}
+
+func (s *Source) GetTV(ctx context.Context, id int64) (TVShow, error) {
+	c, err := s.current()
+	if err != nil {
+		return TVShow{}, err
+	}
+	return c.GetTV(ctx, id)
+}
+
+func (s *Source) GetSeason(ctx context.Context, id int64, season int) ([]Episode, error) {
+	c, err := s.current()
+	if err != nil {
+		return nil, err
+	}
+	return c.GetSeason(ctx, id, season)
+}
+
 func (s *Source) Get(ctx context.Context, id int64) (Movie, error) {
 	c, err := s.current()
 	if err != nil {

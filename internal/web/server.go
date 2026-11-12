@@ -47,6 +47,8 @@ type Catalog interface {
 	GetList(ctx context.Context, locale string, userID, listID int64) (catalog.List, error)
 	RenameList(ctx context.Context, userID, listID int64, name string) error
 	DeleteList(ctx context.Context, userID, listID int64) error
+	CreateSeries(ctx context.Context, userID int64, in catalog.SeriesInput) (int64, error)
+	Seasons(ctx context.Context, userID, seriesID int64) ([]catalog.Season, error)
 	AddToList(ctx context.Context, userID, listID, movieID int64) error
 	RemoveFromList(ctx context.Context, userID, listID, movieID int64) error
 	Stats(ctx context.Context, userID int64) (catalog.Stats, error)
@@ -67,6 +69,9 @@ type Authenticator interface {
 type Searcher interface {
 	Search(ctx context.Context, query string, year int) ([]tmdb.Movie, error)
 	Get(ctx context.Context, id int64) (tmdb.Movie, error)
+	SearchTV(ctx context.Context, query string) ([]tmdb.TVShow, error)
+	GetTV(ctx context.Context, id int64) (tmdb.TVShow, error)
+	GetSeason(ctx context.Context, id int64, season int) ([]tmdb.Episode, error)
 }
 
 //go:embed templates/*.html
@@ -171,16 +176,19 @@ type pageData struct {
 	MaxKind   int
 	MaxRating int
 
-	Movie     catalog.Movie
-	QueueKind string
-	Preview   *previewData
-	AllTags   []string
-	Review    template.HTML // resenha em Markdown já convertida
-	Form      catalog.MovieInput
-	Results   []tmdb.Movie
-	Query     string
-	Error     string
-	Statuses  []string
+	Movie      catalog.Movie
+	Seasons    []catalog.Season
+	TVResults  []tmdb.TVShow
+	SearchType string
+	QueueKind  string
+	Preview    *previewData
+	AllTags    []string
+	Review     template.HTML // resenha em Markdown já convertida
+	Form       catalog.MovieInput
+	Results    []tmdb.Movie
+	Query      string
+	Error      string
+	Statuses   []string
 
 	Lists          []catalog.List
 	List           catalog.List
@@ -609,24 +617,35 @@ func (s *Server) newMovieForm(w http.ResponseWriter, r *http.Request) {
 	locale := s.locale(r)
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 
+	searchType := r.URL.Query().Get("type")
+	if searchType != "series" {
+		searchType = "movie"
+	}
 	var results []tmdb.Movie
+	var tvResults []tmdb.TVShow
 	if query != "" && s.search != nil {
 		var err error
-		results, err = s.search.Search(r.Context(), query, 0)
+		if searchType == "series" {
+			tvResults, err = s.search.SearchTV(r.Context(), query)
+		} else {
+			results, err = s.search.Search(r.Context(), query, 0)
+		}
 		if err != nil {
 			slog.Error("tmdb search", "error", err)
 		}
 	}
 	flash, _, _, _ := s.flashFromQuery(locale, r)
 	s.render(w, "new", pageData{
-		T:       s.bundle.Func(locale),
-		Locale:  locale,
-		UserID:  s.userIDFor(r),
-		Title:   s.bundle.T(locale, "nav.new"),
-		Nav:     "new",
-		Results: results,
-		Query:   query,
-		Flash:   flash,
+		T:          s.bundle.Func(locale),
+		Locale:     locale,
+		UserID:     s.userIDFor(r),
+		Title:      s.bundle.T(locale, "nav.new"),
+		Nav:        "new",
+		Results:    results,
+		TVResults:  tvResults,
+		SearchType: searchType,
+		Query:      query,
+		Flash:      flash,
 	})
 }
 
@@ -639,6 +658,10 @@ func (s *Server) createMovie(w http.ResponseWriter, r *http.Request) {
 
 	in := s.inputFromForm(r)
 	if tmdbID, _ := strconv.ParseInt(r.FormValue("tmdb_id"), 10, 64); tmdbID > 0 && s.search != nil {
+		if r.FormValue("media_type") == catalog.MediaSeries {
+			s.createFromTV(w, r, locale, tmdbID)
+			return
+		}
 		movie, err := s.search.Get(r.Context(), tmdbID)
 		if err != nil {
 			s.renderFormError(w, r, "new", locale, in, s.errText(locale, err))
@@ -1027,6 +1050,13 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		slog.Warn("list lists", "error", err)
 	}
+	var seasons []catalog.Season
+	if movie.MediaType == catalog.MediaSeries {
+		seasons, err = s.cat.Seasons(r.Context(), s.userIDFor(r), id)
+		if err != nil {
+			slog.Error("seasons", "error", err)
+		}
+	}
 	flash, undo, kind, position := s.flashFromQuery(locale, r)
 	s.render(w, "movie", pageData{
 		T:         s.bundle.Func(locale),
@@ -1035,6 +1065,7 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		Title:     movie.Title,
 		Nav:       "movies",
 		Movie:     movie,
+		Seasons:   seasons,
 		QueueKind: queueKind,
 		AllTags:   allTags,
 		Lists:     lists,
@@ -1469,6 +1500,85 @@ func (s *Server) renderSettingsError(w http.ResponseWriter, r *http.Request, loc
 		CurrentUser: s.currentUser(r),
 		Error:       msg,
 	})
+}
+
+// createFromTV busca a série no TMDB, traz temporadas/episódios e grava.
+func (s *Server) createFromTV(w http.ResponseWriter, r *http.Request, locale string, tmdbID int64) {
+	show, err := s.search.GetTV(r.Context(), tmdbID)
+	if err != nil {
+		slog.Error("tmdb tv", "error", err)
+		s.renderFormError(w, r, "new", locale, catalog.MovieInput{}, s.bundle.T(locale, "err.tmdb"))
+		return
+	}
+
+	in := catalog.SeriesInput{
+		TMDBID:       show.ID,
+		Title:        show.Name,
+		Overview:     show.Overview,
+		FirstAirDate: show.FirstAirDate,
+		Genres:       genreNames(show.Genres),
+	}
+	if in.Title == "" {
+		in.Title = show.OriginalName
+	}
+	if show.PosterPath != "" {
+		in.Poster = "https://image.tmdb.org/t/p/w500" + show.PosterPath
+	}
+	for _, season := range show.Seasons {
+		// Temporada 0 é "especiais": fora do progresso normal.
+		if season.Number <= 0 || season.EpisodeCount == 0 {
+			continue
+		}
+		episodes, err := s.search.GetSeason(r.Context(), show.ID, season.Number)
+		if err != nil {
+			slog.Error("tmdb season", "error", err, "season", season.Number)
+			continue
+		}
+		cs := catalog.Season{
+			Number:       season.Number,
+			Name:         season.Name,
+			AirDate:      season.AirDate,
+			EpisodeCount: season.EpisodeCount,
+		}
+		for _, ep := range episodes {
+			cs.Episodes = append(cs.Episodes, catalog.Episode{
+				Season:   season.Number,
+				Number:   ep.Number,
+				Name:     ep.Name,
+				AirDate:  ep.AirDate,
+				Runtime:  ep.Runtime,
+				Overview: ep.Overview,
+			})
+		}
+		in.Seasons = append(in.Seasons, cs)
+	}
+
+	id, err := s.cat.CreateSeries(r.Context(), s.userIDFor(r), in)
+	if err != nil {
+		s.renderFormError(w, r, "new", locale, catalog.MovieInput{Title: in.Title}, s.errText(locale, err))
+		return
+	}
+
+	if r.FormValue("next") == "stay" {
+		target := "/movies/new?type=series&flash=added"
+		if q := strings.TrimSpace(r.FormValue("q")); q != "" {
+			target += "&q=" + url.QueryEscape(q)
+		}
+		http.Redirect(w, r, target, http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/movies/%d", id), http.StatusSeeOther)
+}
+
+// genreNames achata os gêneros do TMDB.
+func genreNames(genres []tmdb.Genre) []string {
+	out := make([]string, 0, len(genres))
+	for _, g := range genres {
+		if name := strings.TrimSpace(g.Name); name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // addTag associa uma tag ao filme e volta para a página dele.

@@ -649,5 +649,32 @@
   },
   "flash.list_deleted": {
     "other": "List deleted."
+  },
+  "new.type": {
+    "other": "Search type"
+  },
+  "new.type_movie": {
+    "other": "Movies"
+  },
+  "new.type_series": {
+    "other": "TV shows"
+  },
+  "series.seasons": {
+    "other": "Seasons"
+  },
+  "series.episodes": {
+    "other": "episodes"
+  },
+  "series.episode": {
+    "other": "Episode"
+  },
+  "series.no_episodes": {
+    "other": "No episodes stored."
+  },
+  "card.series": {
+    "other": "TV show"
+  },
+  "series.watched": {
+    "other": "watched"
   }
 }

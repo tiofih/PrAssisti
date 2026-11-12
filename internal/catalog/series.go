@@ -1,0 +1,192 @@
+package catalog
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// MediaType distingue filme de série na mesma tabela de obras.
+const (
+	MediaMovie  = "movie"
+	MediaSeries = "series"
+)
+
+// Season agrupa os episódios de uma temporada.
+type Season struct {
+	Number       int
+	Name         string
+	AirDate      string
+	EpisodeCount int
+	Episodes     []Episode
+}
+
+// Episode é um episódio de série.
+type Episode struct {
+	Season   int
+	Number   int
+	Name     string
+	AirDate  string
+	Runtime  int
+	Overview string
+	Watched  bool
+}
+
+// SeriesInput é o que vem do TMDB para criar uma série.
+type SeriesInput struct {
+	TMDBID       int64
+	Title        string
+	Overview     string
+	FirstAirDate string
+	Poster       string
+	Genres       []string
+	Seasons      []Season
+}
+
+// CreateSeries grava a série como uma obra + temporadas + episódios.
+// Idempotente por tmdb_id: readicionar atualiza os episódios em vez de duplicar.
+func (s *Store) CreateSeries(ctx context.Context, userID int64, in SeriesInput) (int64, error) {
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		return 0, ErrTitleRequired
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var id int64
+	if err := tx.QueryRow(ctx, `
+INSERT INTO movies (original_title, overview_pt, poster_path, release_year, tmdb_id, media_type)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (tmdb_id) DO UPDATE SET media_type = EXCLUDED.media_type, updated_at = now()
+RETURNING id`,
+		title, nullIfEmpty(in.Overview), nullIfEmpty(in.Poster), yearOf(in.FirstAirDate),
+		nullIfZero64(in.TMDBID), MediaSeries).Scan(&id); err != nil {
+		return 0, fmt.Errorf("insert series: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `
+INSERT INTO movie_titles (movie_id, locale, title) VALUES ($1, 'pt-BR', $2)
+ON CONFLICT (movie_id, locale) DO UPDATE SET title = EXCLUDED.title`, id, title); err != nil {
+		return 0, fmt.Errorf("insert title: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+INSERT INTO user_movies (user_id, movie_id, status) VALUES ($1, $2, 'planned')
+ON CONFLICT (user_id, movie_id) DO NOTHING`, userID, id); err != nil {
+		return 0, fmt.Errorf("insert user series: %w", err)
+	}
+	if err := linkGenresAndTags(ctx, tx, id, in.Genres); err != nil {
+		return 0, err
+	}
+
+	if _, err := tx.Exec(ctx, `DELETE FROM episodes WHERE series_id = $1`, id); err != nil {
+		return 0, fmt.Errorf("clear episodes: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM seasons WHERE series_id = $1`, id); err != nil {
+		return 0, fmt.Errorf("clear seasons: %w", err)
+	}
+
+	for _, season := range in.Seasons {
+		if _, err := tx.Exec(ctx, `
+INSERT INTO seasons (series_id, number, name, air_date, episode_count)
+VALUES ($1, $2, $3, $4, $5)`,
+			id, season.Number, season.Name, dateOrNil(season.AirDate), season.EpisodeCount); err != nil {
+			return 0, fmt.Errorf("insert season: %w", err)
+		}
+		for _, ep := range season.Episodes {
+			if _, err := tx.Exec(ctx, `
+INSERT INTO episodes (series_id, season, number, name, air_date, runtime, overview)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (series_id, season, number) DO UPDATE SET
+    name = EXCLUDED.name,
+    air_date = EXCLUDED.air_date,
+    runtime = EXCLUDED.runtime,
+    overview = EXCLUDED.overview`,
+				id, ep.Season, ep.Number, ep.Name, dateOrNil(ep.AirDate),
+				nullIfZero(ep.Runtime), nullIfEmpty(ep.Overview)); err != nil {
+				return 0, fmt.Errorf("insert episode: %w", err)
+			}
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("commit: %w", err)
+	}
+	return id, nil
+}
+
+// Seasons devolve as temporadas com episódios e o que o usuário já viu.
+func (s *Store) Seasons(ctx context.Context, userID, seriesID int64) ([]Season, error) {
+	rows, err := s.pool.Query(ctx, `
+SELECT se.number, se.name, COALESCE(se.air_date::text, ''), se.episode_count,
+       COALESCE(ep.number, 0), COALESCE(ep.name, ''), COALESCE(ep.air_date::text, ''),
+       COALESCE(ep.runtime, 0), COALESCE(ep.overview, ''),
+       (ue.watched_at IS NOT NULL) AS watched
+FROM seasons se
+LEFT JOIN episodes ep
+       ON ep.series_id = se.series_id AND ep.season = se.number
+LEFT JOIN user_episodes ue
+       ON ue.series_id = se.series_id AND ue.season = ep.season
+      AND ue.number = ep.number AND ue.user_id = $2
+WHERE se.series_id = $1
+ORDER BY se.number, ep.number`, seriesID, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list seasons: %w", err)
+	}
+	defer rows.Close()
+
+	var seasons []Season
+	for rows.Next() {
+		var (
+			season Season
+			ep     Episode
+			hasEp  bool
+		)
+		if err := rows.Scan(&season.Number, &season.Name, &season.AirDate, &season.EpisodeCount,
+			&ep.Number, &ep.Name, &ep.AirDate, &ep.Runtime, &ep.Overview, &ep.Watched); err != nil {
+			return nil, fmt.Errorf("scan season: %w", err)
+		}
+		hasEp = ep.Number > 0
+		if len(seasons) == 0 || seasons[len(seasons)-1].Number != season.Number {
+			seasons = append(seasons, season)
+		}
+		if hasEp {
+			ep.Season = season.Number
+			last := &seasons[len(seasons)-1]
+			last.Episodes = append(last.Episodes, ep)
+		}
+	}
+	return seasons, rows.Err()
+}
+
+// yearOf extrai o ano de uma data ISO do TMDB.
+func yearOf(date string) any {
+	if len(date) < 4 {
+		return nil
+	}
+	var year int
+	if _, err := fmt.Sscanf(date[:4], "%d", &year); err != nil || year == 0 {
+		return nil
+	}
+	return year
+}
+
+// dateOrNil converte "YYYY-MM-DD" em time.Time, ou nil quando vazio/inválido.
+func dateOrNil(date string) any {
+	if len(date) < 10 {
+		return nil
+	}
+	t, err := time.Parse("2006-01-02", date[:10])
+	if err != nil {
+		return nil
+	}
+	return t
+}
+
+// ErrNotSeries é devolvida ao pedir temporadas de algo que não é série.
+var ErrNotSeries = errors.New("não é uma série")

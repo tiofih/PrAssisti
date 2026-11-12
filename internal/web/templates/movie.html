@@ -25,6 +25,7 @@
         {{if .Movie.Year}}<li><strong>{{.Movie.Year}}</strong></li>{{end}}
         {{if .Movie.Runtime}}<li>{{.Movie.Runtime}} min</li>{{end}}
         {{if .Movie.Rating}}<li>{{call .T "movie.rating"}} <strong>{{.Movie.Rating}}/10</strong></li>{{end}}
+        {{if eq .Movie.MediaType "series"}}<li>{{call .T "card.series"}}</li>{{end}}
         {{if .Movie.Status}}<li>{{call .T (printf "status.%s" .Movie.Status)}}</li>{{end}}
       </ul>
 
@@ -69,6 +70,36 @@
             </div>
             <button type="submit" class="btn--primary">{{call .T "lists.add"}}</button>
           </form>
+        </section>
+      {{end}}
+
+      {{if eq .Movie.MediaType "series"}}
+        <section class="panel" aria-labelledby="seasons-title">
+          <h2 id="seasons-title">{{call .T "series.seasons"}}</h2>
+          {{range .Seasons}}
+            <details class="season"{{if eq .Number 1}} open{{end}}>
+              <summary>
+                {{if .Name}}{{.Name}}{{else}}{{call $.T "series.seasons"}} {{.Number}}{{end}}
+                <span class="season__count">{{.EpisodeCount}} {{call $.T "series.episodes"}}</span>
+              </summary>
+              {{if .Episodes}}
+                <ol class="episodes">
+                  {{range .Episodes}}
+                    <li class="episode{{if .Watched}} is-watched{{end}}">
+                      <span class="episode__num" aria-hidden="true">{{.Number}}</span>
+                      <span class="episode__name">{{.Name}}</span>
+                      {{if .Runtime}}<span class="episode__runtime">{{.Runtime}} min</span>{{end}}
+                      {{if .Watched}}<span class="episode__watched">{{call $.T "series.watched"}}</span>{{end}}
+                    </li>
+                  {{end}}
+                </ol>
+              {{else}}
+                <p class="field__hint">{{call .T "series.no_episodes"}}</p>
+              {{end}}
+            </details>
+          {{else}}
+            <p class="field__hint">{{call .T "series.no_episodes"}}</p>
+          {{end}}
         </section>
       {{end}}
 

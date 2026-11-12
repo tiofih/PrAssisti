@@ -649,5 +649,32 @@
   },
   "flash.list_deleted": {
     "other": "Lista excluída."
+  },
+  "new.type": {
+    "other": "Tipo de busca"
+  },
+  "new.type_movie": {
+    "other": "Filmes"
+  },
+  "new.type_series": {
+    "other": "Séries"
+  },
+  "series.seasons": {
+    "other": "Temporadas"
+  },
+  "series.episodes": {
+    "other": "episódios"
+  },
+  "series.episode": {
+    "other": "Episódio"
+  },
+  "series.no_episodes": {
+    "other": "Nenhum episódio cadastrado."
+  },
+  "card.series": {
+    "other": "Série"
+  },
+  "series.watched": {
+    "other": "visto"
   }
 }

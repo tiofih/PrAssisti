@@ -18,17 +18,18 @@ var (
 )
 
 type Movie struct {
-	ID       int64
-	Title    string
-	Year     int
-	Runtime  int
-	Rating   int
-	Status   string
-	Review   string
-	Spoiler  bool
-	Tags     []string
-	Poster   string
-	Overview string
+	ID        int64
+	Title     string
+	Year      int
+	Runtime   int
+	Rating    int
+	Status    string
+	Review    string
+	Spoiler   bool
+	Tags      []string
+	MediaType string
+	Poster    string
+	Overview  string
 }
 
 type MovieInput struct {
@@ -216,6 +217,7 @@ const movieColumns = `
        COALESCE(um.rating, 0) AS rating,
        COALESCE(um.review, '') AS review,
        COALESCE(um.review_spoiler, false) AS review_spoiler,
+       COALESCE(m.media_type, 'movie') AS media_type,
        COALESCE((SELECT array_agg(t.name ORDER BY t.name)
                    FROM movie_tags mt JOIN tags t ON t.id = mt.tag_id
                   WHERE mt.movie_id = m.id), '{}') AS tags`

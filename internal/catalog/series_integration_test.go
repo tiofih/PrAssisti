@@ -1,0 +1,119 @@
+//go:build integration
+
+package catalog
+
+import (
+	"context"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tiofih/PrAssisti/internal/db"
+)
+
+func TestSeriesAgainstPostgres(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'dono')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	store := NewStore(pool)
+	in := SeriesInput{
+		TMDBID: 1399, Title: "A Casa do Dragão", FirstAirDate: "2022-08-21",
+		Overview: "Targaryen.", Genres: []string{"Drama"},
+		Seasons: []Season{
+			{Number: 1, Name: "Temporada 1", AirDate: "2022-08-21", EpisodeCount: 2, Episodes: []Episode{
+				{Season: 1, Number: 1, Name: "Herdeiros", AirDate: "2022-08-21", Runtime: 66},
+				{Season: 1, Number: 2, Name: "A Princesa", AirDate: "2022-08-28", Runtime: 59},
+			}},
+			{Number: 2, Name: "Temporada 2", AirDate: "2024-06-16", EpisodeCount: 1, Episodes: []Episode{
+				{Season: 2, Number: 1, Name: "Um Filho pelo Outro", AirDate: "2024-06-16", Runtime: 63},
+			}},
+		},
+	}
+
+	id, err := store.CreateSeries(ctx, 1, in)
+	if err != nil {
+		t.Fatalf("CreateSeries: %v", err)
+	}
+
+	// aparece na biblioteca como série
+	movie, err := store.Get(ctx, "pt-BR", 1, id)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if movie.MediaType != MediaSeries || movie.Title != "A Casa do Dragão" {
+		t.Fatalf("Get = %+v", movie)
+	}
+	if len(movie.Tags) != 1 || movie.Tags[0] != "Drama" {
+		t.Fatalf("gênero deveria virar tag: %v", movie.Tags)
+	}
+
+	// temporadas e episódios, em ordem
+	seasons, err := store.Seasons(ctx, 1, id)
+	if err != nil {
+		t.Fatalf("Seasons: %v", err)
+	}
+	if len(seasons) != 2 || seasons[0].Number != 1 || len(seasons[0].Episodes) != 2 {
+		t.Fatalf("seasons = %+v", seasons)
+	}
+	if seasons[1].Episodes[0].Name != "Um Filho pelo Outro" {
+		t.Fatalf("temporada 2 = %+v", seasons[1])
+	}
+
+	// marcar um episódio como visto não afeta os outros
+	if _, err := pool.Exec(ctx, `
+INSERT INTO user_episodes (user_id, series_id, season, number, watched_at)
+VALUES (1, $1, 1, 1, now())`, id); err != nil {
+		t.Fatalf("marcar episódio: %v", err)
+	}
+	seasons, err = store.Seasons(ctx, 1, id)
+	if err != nil {
+		t.Fatalf("Seasons: %v", err)
+	}
+	if !seasons[0].Episodes[0].Watched {
+		t.Fatalf("episódio 1 deveria estar visto")
+	}
+	if seasons[0].Episodes[1].Watched {
+		t.Fatalf("episódio 2 não deveria estar visto")
+	}
+
+	// readicionar a mesma série atualiza episódios em vez de duplicar
+	in.Seasons = in.Seasons[:1]
+	in.Seasons[0].Episodes = in.Seasons[0].Episodes[:1]
+	again, err := store.CreateSeries(ctx, 1, in)
+	if err != nil {
+		t.Fatalf("CreateSeries de novo: %v", err)
+	}
+	if again != id {
+		t.Fatalf("deveria reaproveitar a obra: %d != %d", again, id)
+	}
+	seasons, _ = store.Seasons(ctx, 1, id)
+	if len(seasons) != 1 || len(seasons[0].Episodes) != 1 {
+		t.Fatalf("episódios deveriam ter sido regravados: %+v", seasons)
+	}
+}
