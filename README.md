@@ -204,11 +204,26 @@ Frontmatter da nota:
 | `nota` | → | 1–10, **só exportação** |
 | `resenha` | → | Markdown, **só exportação** |
 | `spoiler` | → | **só exportação** |
+| `media_type` | ⇄ | `series` marca a nota como série |
+| `- [x] T1E2` | ⇄ | checkbox de episódio no corpo: ida e volta |
 
 `nota`, `resenha` e `spoiler` são escritos ao gerar a nota a partir do banco,
 mas o import ignora: resenha é texto longo editado no app, e mesclar os dois
 lados exigiria um editor de resenha no Obsidian. O status, por ser um booleano,
 continua indo e voltando.
+
+Série guarda o progresso no **corpo** da nota, como checkbox do Obsidian:
+
+```markdown
+## Temporadas
+
+### Temporada 1
+- [x] T1E1 — Os Herdeiros do Dragão
+- [ ] T1E2 — O Príncipe Canalha
+```
+
+O import só aplica esse bloco quando ele lista **todos** os episódios que o
+banco conhece — uma nota podada à mão não zera progresso.
 
 Nota: a exportação acontece quando a nota é criada ou recriada. Editar nota e
 resenha no app **não** reescreve uma nota existente no vault.

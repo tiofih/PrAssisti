@@ -22,6 +22,12 @@ type Note struct {
 	Synopsis    string
 	SourceLabel string
 	SourceURL   string
+	// Sections é conteúdo extra em Markdown anexado ao corpo (ex.: o bloco de
+	// temporadas de uma série).
+	Sections string
+	// Body é o corpo cru lido no Parse (sem frontmatter), usado por quem
+	// precisa reinterpretar o conteúdo.
+	Body string
 }
 
 // Parse lê frontmatter YAML + corpo Markdown de uma nota.
@@ -43,7 +49,7 @@ func Parse(data []byte) (Note, error) {
 		return Note{}, fmt.Errorf("yaml inválido: %w", err)
 	}
 
-	n := Note{Frontmatter: fm}
+	n := Note{Frontmatter: fm, Body: body}
 
 	for _, line := range strings.Split(body, "\n") {
 		trimmed := strings.TrimSpace(line)
@@ -94,6 +100,9 @@ func (n Note) Render() ([]byte, error) {
 	}
 	if n.SourceLabel != "" && n.SourceURL != "" {
 		fmt.Fprintf(&b, "Fonte: [%s](%s)\n", n.SourceLabel, n.SourceURL)
+	}
+	if n.Sections != "" {
+		fmt.Fprintf(&b, "\n%s", n.Sections)
 	}
 	return b.Bytes(), nil
 }

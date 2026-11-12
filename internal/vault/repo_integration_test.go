@@ -6,11 +6,13 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/tiofih/PrAssisti/internal/catalog"
 	"github.com/tiofih/PrAssisti/internal/db"
 )
 
@@ -256,3 +258,106 @@ func TestConflictResolution(t *testing.T) {
 		t.Fatalf("após resolver com file, Decide() = %s (%s)", got.Action, got.Reason)
 	}
 }
+
+func TestSeriesNoteRoundTrip(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+
+	repo := NewRepository(pool)
+	userID, err := repo.EnsureUser(ctx, "dono")
+	if err != nil {
+		t.Fatalf("EnsureUser: %v", err)
+	}
+
+	// cria a série direto no banco (como o app faria)
+	store := catalog.NewStore(pool)
+	seriesID, err := store.CreateSeries(ctx, userID, catalog.SeriesInput{
+		TMDBID: 1399, Title: "A Casa do Dragão",
+		Seasons: []catalog.Season{{Number: 1, EpisodeCount: 2, Episodes: []catalog.Episode{
+			{Season: 1, Number: 1, Name: "Herdeiros"},
+			{Season: 1, Number: 2, Name: "A Princesa"},
+		}}},
+	})
+	if err != nil {
+		t.Fatalf("CreateSeries: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE movies SET file_path = $2 WHERE id = $1`,
+		seriesID, "Filmes/A Casa do Dragão (2022).md"); err != nil {
+		t.Fatalf("set path: %v", err)
+	}
+	if err := store.SetEpisodeWatched(ctx, userID, seriesID, 1, 1, true); err != nil {
+		t.Fatalf("marcar: %v", err)
+	}
+
+	// exporta a nota
+	state, err := repo.GetByPath(ctx, "Filmes/A Casa do Dragão (2022).md", userID)
+	if err != nil || state == nil {
+		t.Fatalf("GetByPath: %v / %v", state, err)
+	}
+	if state.MediaType != "series" || len(state.Seasons) != 1 || !state.Seasons[0].Episodes[0].Watched {
+		t.Fatalf("estado da série = %+v", state)
+	}
+	data, err := vaultRender(*state)
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	if !strings.Contains(string(data), "- [x] T1E1 — Herdeiros") {
+		t.Fatalf("nota sem o episódio visto:\n%s", data)
+	}
+
+	// edita a nota no Obsidian: marca o episódio 2
+	edited := strings.Replace(string(data), "- [ ] T1E2 — A Princesa", "- [x] T1E2 — A Princesa", 1)
+	film, err := ParseNote("Filmes/A Casa do Dragão (2022).md", []byte(edited))
+	if err != nil {
+		t.Fatalf("ParseNote: %v", err)
+	}
+	if len(film.Episodes) != 2 || !film.Episodes[1].Watched {
+		t.Fatalf("marcas lidas = %+v", film.Episodes)
+	}
+	if _, err := repo.UpsertFromFilm(ctx, userID, film); err != nil {
+		t.Fatalf("UpsertFromFilm: %v", err)
+	}
+
+	seasons, err := store.Seasons(ctx, userID, seriesID)
+	if err != nil {
+		t.Fatalf("Seasons: %v", err)
+	}
+	if !seasons[0].Episodes[1].Watched {
+		t.Fatalf("marcação da nota não chegou ao banco")
+	}
+
+	// nota parcial não pode zerar progresso
+	partial := strings.SplitAfter(string(data), "- [x] T1E1 — Herdeiros")[0]
+	pf, err := ParseNote("Filmes/A Casa do Dragão (2022).md", []byte(partial))
+	if err != nil {
+		t.Fatalf("ParseNote: %v", err)
+	}
+	if _, err := repo.UpsertFromFilm(ctx, userID, pf); err != nil {
+		t.Fatalf("UpsertFromFilm: %v", err)
+	}
+	seasons, _ = store.Seasons(ctx, userID, seriesID)
+	if !seasons[0].Episodes[0].Watched || !seasons[0].Episodes[1].Watched {
+		t.Fatalf("nota parcial apagou progresso: %+v", seasons[0].Episodes)
+	}
+}
+
+func vaultRender(m MovieState) ([]byte, error) { return RenderFilm(m) }
