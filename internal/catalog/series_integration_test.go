@@ -359,3 +359,82 @@ func TestContinueWatchingAgainstPostgres(t *testing.T) {
 		t.Fatalf("progresso = %d/%d", it.Watched, it.Total)
 	}
 }
+
+func TestSetSeasonWatchedAgainstPostgres(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'dono')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	store := NewStore(pool)
+	id, err := store.CreateSeries(ctx, 1, SeriesInput{
+		TMDBID: 1, Title: "Série", Seasons: []Season{
+			{Number: 1, EpisodeCount: 2, Episodes: []Episode{
+				{Season: 1, Number: 1, Name: "Um"}, {Season: 1, Number: 2, Name: "Dois"},
+			}},
+			{Number: 2, EpisodeCount: 1, Episodes: []Episode{{Season: 2, Number: 1, Name: "Três"}}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateSeries: %v", err)
+	}
+
+	// escreve nota no episódio 1 para provar que a temporada não apaga
+	if err := store.SaveEpisodeState(ctx, 1, id, 1, 1, 9, "ótimo", false); err != nil {
+		t.Fatalf("SaveEpisodeState: %v", err)
+	}
+
+	// marca a temporada 1 inteira, sem tocar na 2
+	if err := store.SetSeasonWatched(ctx, 1, id, 1, true); err != nil {
+		t.Fatalf("SetSeasonWatched: %v", err)
+	}
+	seasons, _ := store.Seasons(ctx, 1, id)
+	for _, ep := range seasons[0].Episodes {
+		if !ep.Watched {
+			t.Fatalf("episódio %d deveria estar visto", ep.Number)
+		}
+	}
+	if seasons[1].Episodes[0].Watched {
+		t.Fatalf("temporada 2 não deveria ter sido tocada")
+	}
+
+	// desmarca a temporada 1, preservando a nota do episódio 1
+	if err := store.SetSeasonWatched(ctx, 1, id, 1, false); err != nil {
+		t.Fatalf("SetSeasonWatched: %v", err)
+	}
+	seasons, _ = store.Seasons(ctx, 1, id)
+	for _, ep := range seasons[0].Episodes {
+		if ep.Watched {
+			t.Fatalf("episódio %d deveria estar desmarcado", ep.Number)
+		}
+	}
+	ep, err := store.Episode(ctx, 1, id, 1, 1)
+	if err != nil {
+		t.Fatalf("Episode: %v", err)
+	}
+	if ep.Rating != 9 || ep.Review != "ótimo" {
+		t.Fatalf("desmarcar temporada apagou a nota: %+v", ep)
+	}
+}

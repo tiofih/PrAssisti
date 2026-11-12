@@ -35,6 +35,8 @@ type fakeCatalog struct {
 	episodeKey     string
 	episode        *catalog.Episode
 	continueItems  []catalog.ContinueItem
+	seasonToggled  int
+	seasonWatched  bool
 	savedRating    int
 	savedReview    string
 	savedSpoiler   bool
@@ -99,6 +101,12 @@ func (f *fakeCatalog) Seasons(context.Context, int64, int64) ([]catalog.Season, 
 
 func (f *fakeCatalog) ContinueWatching(context.Context, int64, int) ([]catalog.ContinueItem, error) {
 	return f.continueItems, f.err
+}
+
+func (f *fakeCatalog) SetSeasonWatched(_ context.Context, _ int64, _ int64, season int, watched bool) error {
+	f.seasonToggled = season
+	f.seasonWatched = watched
+	return f.err
 }
 
 func (f *fakeCatalog) Episode(context.Context, int64, int64, int, int) (catalog.Episode, error) {
@@ -1981,5 +1989,69 @@ func TestContinueWatchingHiddenWithFilters(t *testing.T) {
 	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies?page=2", nil))
 	if strings.Contains(rec.Body.String(), `id="continue-title"`) {
 		t.Fatalf("não deveria aparecer na página 2")
+	}
+}
+
+func TestSeasonToggle(t *testing.T) {
+	fake := &fakeCatalog{
+		movies: []catalog.Movie{{ID: 1, Title: "Série", MediaType: catalog.MediaSeries}},
+		seasons: []catalog.Season{{Number: 2, Name: "Temporada 2", EpisodeCount: 2, Episodes: []catalog.Episode{
+			{Season: 2, Number: 1, Name: "Um"},
+			{Season: 2, Number: 2, Name: "Dois"},
+		}}},
+	}
+	srv := newServer(t, fake)
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1", nil))
+	body := rec.Body.String()
+
+	if !strings.Contains(body, "/movies/1/seasons/2") || !strings.Contains(body, "Marcar temporada como assistida") {
+		t.Fatalf("controle de temporada ausente:\n%s", body)
+	}
+	if !strings.Contains(body, "0/2") {
+		t.Fatalf("progresso da temporada ausente")
+	}
+
+	// marcar a temporada inteira
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/movies/1/seasons/2", strings.NewReader("watched=1"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	srv.Routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || fake.seasonToggled != 2 || !fake.seasonWatched {
+		t.Fatalf("toggle: status=%d season=%d watched=%v", rec.Code, fake.seasonToggled, fake.seasonWatched)
+	}
+	if loc := rec.Header().Get("Location"); !strings.Contains(loc, "#season-2") {
+		t.Fatalf("redirect deveria voltar para a temporada: %q", loc)
+	}
+
+	// via X-Partial responde 204
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/movies/1/seasons/2", strings.NewReader("watched=0"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Partial", "1")
+	srv.Routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent || fake.seasonWatched {
+		t.Fatalf("partial: status=%d watched=%v", rec.Code, fake.seasonWatched)
+	}
+}
+
+func TestSeasonFullyWatchedOffersUnmark(t *testing.T) {
+	fake := &fakeCatalog{
+		movies: []catalog.Movie{{ID: 1, MediaType: catalog.MediaSeries}},
+		seasons: []catalog.Season{{Number: 1, EpisodeCount: 1, Episodes: []catalog.Episode{
+			{Season: 1, Number: 1, Name: "Um", Watched: true},
+		}}},
+	}
+	srv := newServer(t, fake)
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1", nil))
+	body := rec.Body.String()
+
+	if !strings.Contains(body, "Desmarcar temporada") {
+		t.Fatalf("temporada completa deveria oferecer desmarcar:\n%s", body)
+	}
+	if !strings.Contains(body, `name="watched" value="0"`) {
+		t.Fatalf("o form deveria pedir desmarcar")
 	}
 }

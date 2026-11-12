@@ -703,5 +703,11 @@
   },
   "continue.title": {
     "other": "Continuar assistindo"
+  },
+  "series.season_watch": {
+    "other": "Marcar temporada como assistida"
+  },
+  "series.season_unwatch": {
+    "other": "Desmarcar temporada"
   }
 }

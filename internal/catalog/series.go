@@ -22,6 +22,7 @@ type Season struct {
 	Name         string
 	AirDate      string
 	EpisodeCount int
+	WatchedCount int
 	Episodes     []Episode
 }
 
@@ -339,4 +340,38 @@ LIMIT $2`, userID, limit)
 		out = append(out, it)
 	}
 	return out, rows.Err()
+}
+
+// SetSeasonWatched marca ou desmarca a temporada inteira.
+func (s *Store) SetSeasonWatched(ctx context.Context, userID, seriesID int64, season int, watched bool) error {
+	if watched {
+		_, err := s.pool.Exec(ctx, `
+INSERT INTO user_episodes (user_id, series_id, season, number, watched_at)
+SELECT $1, ep.series_id, ep.season, ep.number, now()
+FROM episodes ep
+WHERE ep.series_id = $2 AND ep.season = $3
+ON CONFLICT (user_id, series_id, season, number) DO UPDATE SET watched_at = now()`,
+			userID, seriesID, season)
+		if err != nil {
+			return fmt.Errorf("watch season: %w", err)
+		}
+		return nil
+	}
+
+	// Desmarcar preserva nota/resenha: limpa só watched_at e remove o que ficar
+	// vazio (mesma regra do toggle individual).
+	if _, err := s.pool.Exec(ctx, `
+UPDATE user_episodes SET watched_at = NULL
+WHERE user_id = $1 AND series_id = $2 AND season = $3`,
+		userID, seriesID, season); err != nil {
+		return fmt.Errorf("unwatch season: %w", err)
+	}
+	if _, err := s.pool.Exec(ctx, `
+DELETE FROM user_episodes
+WHERE user_id = $1 AND series_id = $2 AND season = $3
+  AND watched_at IS NULL AND rating IS NULL AND review IS NULL AND NOT review_spoiler`,
+		userID, seriesID, season); err != nil {
+		return fmt.Errorf("cleanup season: %w", err)
+	}
+	return nil
 }

@@ -99,6 +99,17 @@
                 <span class="season__count">{{.EpisodeCount}} {{call $.T "series.episodes"}}</span>
               </summary>
               {{if .Episodes}}
+                <div class="season__actions">
+                  <span class="season__progress">{{.WatchedCount}}/{{.EpisodeCount}} {{call $.T "series.episodes"}}</span>
+                  <form class="season-form" method="post" action="/movies/{{$.Movie.ID}}/seasons/{{.Number}}">
+                    <input type="hidden" name="watched" value="{{if eq .WatchedCount .EpisodeCount}}0{{else}}1{{end}}">
+                    <button type="submit" class="ghost"
+                            data-watch="{{call $.T "series.season_watch"}}"
+                            data-unwatch="{{call $.T "series.season_unwatch"}}">
+                      {{if eq .WatchedCount .EpisodeCount}}{{call $.T "series.season_unwatch"}}{{else}}{{call $.T "series.season_watch"}}{{end}}
+                    </button>
+                  </form>
+                </div>
                 <ol class="episodes">
                   {{range .Episodes}}
                     <li class="episode{{if .Watched}} is-watched{{end}}" id="ep-{{.Season}}-{{.Number}}"
@@ -236,6 +247,39 @@
       if (name) text += ' — ' + name;
     }
     label.textContent = text;
+  }
+
+  // Temporada inteira: um POST, todos os botões da temporada na tela.
+  for (const form of document.querySelectorAll('.season-form')) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const details = form.closest('.season');
+      const watching = form.querySelector('input[name="watched"]').value === '1';
+      try {
+        const res = await fetch(form.action, {
+          method: 'POST',
+          body: new URLSearchParams(new FormData(form)),
+          credentials: 'same-origin',
+          headers: { 'X-Partial': '1', 'Content-Type': 'application/x-www-form-urlencoded' },
+        });
+        if (!res.ok) {
+          form.submit();
+          return;
+        }
+        for (const btn of details.querySelectorAll('.episode__toggle')) {
+          btn.classList.toggle('is-on', watching);
+          btn.textContent = watching ? '✓' : '○';
+          btn.closest('.episode').classList.toggle('is-watched', watching);
+          btn.closest('form').querySelector('input[name="watched"]').value = watching ? '0' : '1';
+        }
+        form.querySelector('input[name="watched"]').value = watching ? '0' : '1';
+        const action = form.querySelector('button');
+        action.textContent = watching ? action.dataset.unwatch : action.dataset.watch;
+        refresh();
+      } catch {
+        form.submit();
+      }
+    });
   }
 
   for (const form of document.querySelectorAll('.ep-form')) {

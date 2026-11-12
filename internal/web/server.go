@@ -53,6 +53,7 @@ type Catalog interface {
 	Episode(ctx context.Context, userID, seriesID int64, season, number int) (catalog.Episode, error)
 	SaveEpisodeState(ctx context.Context, userID, seriesID int64, season, number, rating int, review string, spoiler bool) error
 	ContinueWatching(ctx context.Context, userID int64, limit int) ([]catalog.ContinueItem, error)
+	SetSeasonWatched(ctx context.Context, userID, seriesID int64, season int, watched bool) error
 	AddToList(ctx context.Context, userID, listID, movieID int64) error
 	RemoveFromList(ctx context.Context, userID, listID, movieID int64) error
 	Stats(ctx context.Context, userID int64) (catalog.Stats, error)
@@ -271,6 +272,7 @@ func (s *Server) Routes() http.Handler {
 	app.HandleFunc("POST /queue/{id}/restore", s.restoreQueueItem)
 	app.HandleFunc("POST /queue/reorder", s.reorderQueue)
 	app.HandleFunc("POST /movies/{id}/episodes", s.toggleEpisode)
+	app.HandleFunc("POST /movies/{id}/seasons/{season}", s.toggleSeason)
 	app.HandleFunc("GET /movies/{id}/episodes/{season}/{number}", s.episodePage)
 	app.HandleFunc("POST /movies/{id}/episodes/{season}/{number}", s.saveEpisode)
 	app.HandleFunc("POST /movies/{id}/tags", s.addTag)
@@ -1088,15 +1090,18 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 			slog.Error("seasons", "error", err)
 		}
 		for si := range seasons {
+			seenHere := 0
 			for ei := range seasons[si].Episodes {
 				ep := &seasons[si].Episodes[ei]
 				total++
 				if ep.Watched {
 					watched++
+					seenHere++
 				} else if nextEp == nil {
 					nextEp = ep
 				}
 			}
+			seasons[si].WatchedCount = seenHere
 		}
 	}
 	flash, undo, kind, position := s.flashFromQuery(locale, r)
@@ -1678,6 +1683,36 @@ func (s *Server) episodeContext(w http.ResponseWriter, r *http.Request, locale s
 // "continuar assistindo" com resultado filtrado).
 func normIsFiltered(f catalog.Filter) bool {
 	return f.Normalize().ActiveCount() > 0
+}
+
+// toggleSeason marca/desmarca a temporada inteira.
+func (s *Server) toggleSeason(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	season, err := strconv.Atoi(r.PathValue("season"))
+	if err != nil || season <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	locale := s.locale(r)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, s.bundle.T(locale, "err.form"), http.StatusBadRequest)
+		return
+	}
+	watched := r.FormValue("watched") == "1"
+	if err := s.cat.SetSeasonWatched(r.Context(), s.userIDFor(r), id, season, watched); err != nil {
+		slog.Error("toggle season", "error", err)
+		http.Error(w, s.bundle.T(locale, "err.generic"), http.StatusBadGateway)
+		return
+	}
+	if r.Header.Get("X-Partial") == "1" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/movies/%d#season-%d", id, season), http.StatusSeeOther)
 }
 
 // percent arredonda para cima para a barra não parecer vazia com 1 de 10.
