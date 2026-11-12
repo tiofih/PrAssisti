@@ -1552,6 +1552,12 @@ func (s *Server) toggleEpisode(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, s.bundle.T(locale, "err.generic"), http.StatusBadGateway)
 		return
 	}
+	// Sem recarregar: o JS atualiza o episódio e o progresso na tela. O
+	// redirect com âncora é o caminho de quem está sem JS.
+	if r.Header.Get("X-Partial") == "1" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	http.Redirect(w, r, fmt.Sprintf("/movies/%d#season-%d", id, season), http.StatusSeeOther)
 }
 

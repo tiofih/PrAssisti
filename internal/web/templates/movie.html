@@ -78,7 +78,10 @@
           <h2 id="seasons-title">{{call .T "series.seasons"}}</h2>
 
           {{if .EpisodeCount}}
-            <div class="series-progress">
+            <div class="series-progress"
+                 data-episodes-word="{{call .T "series.episodes"}}"
+                 data-next-word="{{call .T "series.next"}}"
+                 data-progress-label="{{call .T "series.progress"}}">
               <div class="series-progress__bar" role="img" aria-label="{{call .T "series.progress"}} {{.WatchedCount}}/{{.EpisodeCount}}">
                 <span style="width: {{.ProgressPct}}%"></span>
               </div>
@@ -98,8 +101,9 @@
               {{if .Episodes}}
                 <ol class="episodes">
                   {{range .Episodes}}
-                    <li class="episode{{if .Watched}} is-watched{{end}}" id="ep-{{.Season}}-{{.Number}}">
-                      <form method="post" action="/movies/{{$.Movie.ID}}/episodes">
+                    <li class="episode{{if .Watched}} is-watched{{end}}" id="ep-{{.Season}}-{{.Number}}"
+                        data-season="{{.Season}}" data-number="{{.Number}}">
+                      <form class="ep-form" method="post" action="/movies/{{$.Movie.ID}}/episodes">
                         <input type="hidden" name="season" value="{{.Season}}">
                         <input type="hidden" name="number" value="{{.Number}}">
                         <input type="hidden" name="watched" value="{{if .Watched}}0{{else}}1{{end}}">
@@ -199,4 +203,71 @@
 {{template "foot" .}}
 </body>
 </html>
+
+{{if eq .Movie.MediaType "series"}}
+<script>
+// Marcar episódio sem recarregar: sem isso o POST recarrega a página, fecha as
+// temporadas abertas e joga o scroll para o topo.
+(() => {
+  const progress = document.querySelector('.series-progress');
+  if (!progress) return;
+
+  const bar = progress.querySelector('.series-progress__bar > span');
+  const barBox = progress.querySelector('.series-progress__bar');
+  const label = progress.querySelector('.series-progress__label');
+  const episodesWord = progress.dataset.episodesWord || 'episódios';
+  const nextWord = progress.dataset.nextWord || 'próximo';
+  const progressLabel = progress.dataset.progressLabel || 'Progresso';
+
+  function refresh() {
+    const toggles = [...document.querySelectorAll('.episode__toggle')];
+    const watched = toggles.filter((b) => b.classList.contains('is-on')).length;
+    const total = toggles.length;
+    const pct = total > 0 && watched > 0 ? Math.ceil((watched * 100) / total) : 0;
+    bar.style.width = pct + '%';
+    barBox.setAttribute('aria-label', progressLabel + ' ' + watched + '/' + total);
+
+    const next = document.querySelector('.episode:not(.is-watched)');
+    let text = watched + '/' + total + ' ' + episodesWord;
+    if (next) {
+      const name = next.querySelector('.episode__name')?.textContent?.trim() || '';
+      text += ' · ' + nextWord + ' T' + next.dataset.season + 'E' + next.dataset.number;
+      if (name) text += ' — ' + name;
+    }
+    label.textContent = text;
+  }
+
+  for (const form of document.querySelectorAll('.ep-form')) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const button = form.querySelector('.episode__toggle');
+      const row = form.closest('.episode');
+      const body = new URLSearchParams(new FormData(form));
+      try {
+        const res = await fetch(form.action, {
+          method: 'POST',
+          body,
+          credentials: 'same-origin',
+          headers: { 'X-Partial': '1', 'Content-Type': 'application/x-www-form-urlencoded' },
+        });
+        if (!res.ok) {
+          form.submit(); // devolve o caminho tradicional
+          return;
+        }
+        const on = !button.classList.contains('is-on');
+        button.classList.toggle('is-on', on);
+        button.textContent = on ? '✓' : '○';
+        row.classList.toggle('is-watched', on);
+        // próximo clique inverte
+        form.querySelector('input[name="watched"]').value = on ? '0' : '1';
+        refresh();
+      } catch {
+        form.submit();
+      }
+    });
+  }
+})();
+</script>
+{{end}}
+
 {{end}}
