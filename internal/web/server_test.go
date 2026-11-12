@@ -33,6 +33,10 @@ type fakeCatalog struct {
 	createdList    string
 	createdSeries  catalog.SeriesInput
 	episodeKey     string
+	episode        *catalog.Episode
+	savedRating    int
+	savedReview    string
+	savedSpoiler   bool
 	episodeWatched bool
 	seasons        []catalog.Season
 	removed        int64
@@ -90,6 +94,20 @@ func (f *fakeCatalog) CreateSeries(_ context.Context, _ int64, in catalog.Series
 
 func (f *fakeCatalog) Seasons(context.Context, int64, int64) ([]catalog.Season, error) {
 	return f.seasons, f.err
+}
+
+func (f *fakeCatalog) Episode(context.Context, int64, int64, int, int) (catalog.Episode, error) {
+	if f.episode == nil {
+		return catalog.Episode{}, catalog.ErrNotFound
+	}
+	return *f.episode, f.err
+}
+
+func (f *fakeCatalog) SaveEpisodeState(_ context.Context, _ int64, _ int64, season, number, rating int, review string, spoiler bool) error {
+	f.savedRating = rating
+	f.savedReview = review
+	f.savedSpoiler = spoiler
+	return f.err
 }
 
 func (f *fakeCatalog) SetEpisodeWatched(_ context.Context, _ int64, _ int64, season, number int, watched bool) error {
@@ -1844,5 +1862,62 @@ func TestEpisodeTogglePartialAvoidsReload(t *testing.T) {
 	srv.Routes().ServeHTTP(rec, req)
 	if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "#season-2") {
 		t.Fatalf("fallback: status=%d loc=%q", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestEpisodePageShowsAndSavesNotes(t *testing.T) {
+	fake := &fakeCatalog{
+		movies:  []catalog.Movie{{ID: 1, Title: "A Casa do Dragão", MediaType: catalog.MediaSeries}},
+		episode: &catalog.Episode{Season: 1, Number: 2, Name: "O Príncipe Canalha", Runtime: 54, Watched: true, Rating: 9, Review: "Grande **episódio**."},
+	}
+	srv := newServer(t, fake)
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1/episodes/1/2", nil))
+	body := rec.Body.String()
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if !strings.Contains(body, "O Príncipe Canalha") || !strings.Contains(body, "T1E2") {
+		t.Fatalf("episódio não identificado")
+	}
+	if !strings.Contains(body, `<strong>episódio</strong>`) {
+		t.Fatalf("resenha em markdown não renderizada")
+	}
+	if !strings.Contains(body, `id="e-rating"`) || !strings.Contains(body, `value="9"`) {
+		t.Fatalf("nota não preenchida")
+	}
+
+	// salvar
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/movies/1/episodes/1/2",
+		strings.NewReader("rating=8&review=Melhor%20até%20agora&spoiler=on"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	srv.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if fake.savedRating != 8 || fake.savedReview != "Melhor até agora" || !fake.savedSpoiler {
+		t.Fatalf("salvou = %d/%q/%v", fake.savedRating, fake.savedReview, fake.savedSpoiler)
+	}
+}
+
+func TestEpisodePageRejectsMovieAndMissing(t *testing.T) {
+	// filme não tem episódio
+	movie := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, MediaType: catalog.MediaMovie}}})
+	rec := httptest.NewRecorder()
+	movie.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1/episodes/1/1", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("filme: status = %d, want 404", rec.Code)
+	}
+
+	// episódio inexistente
+	series := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, MediaType: catalog.MediaSeries}}})
+	rec = httptest.NewRecorder()
+	series.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1/episodes/9/9", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("inexistente: status = %d, want 404", rec.Code)
 	}
 }

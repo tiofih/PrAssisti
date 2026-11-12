@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // MediaType distingue filme de série na mesma tabela de obras.
@@ -32,6 +34,9 @@ type Episode struct {
 	Runtime  int
 	Overview string
 	Watched  bool
+	Rating   int
+	Review   string
+	Spoiler  bool
 }
 
 // SeriesInput é o que vem do TMDB para criar uma série.
@@ -126,7 +131,8 @@ func (s *Store) Seasons(ctx context.Context, userID, seriesID int64) ([]Season, 
 SELECT se.number, se.name, COALESCE(se.air_date::text, ''), se.episode_count,
        COALESCE(ep.number, 0), COALESCE(ep.name, ''), COALESCE(ep.air_date::text, ''),
        COALESCE(ep.runtime, 0), COALESCE(ep.overview, ''),
-       (ue.watched_at IS NOT NULL) AS watched
+       (ue.watched_at IS NOT NULL) AS watched,
+       COALESCE(ue.rating, 0) AS rating
 FROM seasons se
 LEFT JOIN episodes ep
        ON ep.series_id = se.series_id AND ep.season = se.number
@@ -148,7 +154,7 @@ ORDER BY se.number, ep.number`, seriesID, userID)
 			hasEp  bool
 		)
 		if err := rows.Scan(&season.Number, &season.Name, &season.AirDate, &season.EpisodeCount,
-			&ep.Number, &ep.Name, &ep.AirDate, &ep.Runtime, &ep.Overview, &ep.Watched); err != nil {
+			&ep.Number, &ep.Name, &ep.AirDate, &ep.Runtime, &ep.Overview, &ep.Watched, &ep.Rating); err != nil {
 			return nil, fmt.Errorf("scan season: %w", err)
 		}
 		hasEp = ep.Number > 0
@@ -204,12 +210,64 @@ ON CONFLICT (user_id, series_id, season, number) DO UPDATE SET watched_at = now(
 		}
 		return nil
 	}
-	_, err := s.pool.Exec(ctx, `
-DELETE FROM user_episodes
+	// Desmarcar não pode apagar nota/resenha: só limpa o watched_at e remove a
+	// linha se ela ficar vazia de fato.
+	if _, err := s.pool.Exec(ctx, `
+UPDATE user_episodes SET watched_at = NULL
 WHERE user_id = $1 AND series_id = $2 AND season = $3 AND number = $4`,
-		userID, seriesID, season, number)
-	if err != nil {
+		userID, seriesID, season, number); err != nil {
 		return fmt.Errorf("unwatch episode: %w", err)
+	}
+	if _, err := s.pool.Exec(ctx, `
+DELETE FROM user_episodes
+WHERE user_id = $1 AND series_id = $2 AND season = $3 AND number = $4
+  AND watched_at IS NULL AND rating IS NULL AND review IS NULL AND NOT review_spoiler`,
+		userID, seriesID, season, number); err != nil {
+		return fmt.Errorf("cleanup unwatched episode: %w", err)
+	}
+	return nil
+}
+
+// Episode carrega um episódio com o estado do usuário.
+func (s *Store) Episode(ctx context.Context, userID, seriesID int64, season, number int) (Episode, error) {
+	var ep Episode
+	err := s.pool.QueryRow(ctx, `
+SELECT ep.season, ep.number, ep.name, COALESCE(ep.air_date::text, ''),
+       COALESCE(ep.runtime, 0), COALESCE(ep.overview, ''),
+       (ue.watched_at IS NOT NULL) AS watched,
+       COALESCE(ue.rating, 0), COALESCE(ue.review, ''), COALESCE(ue.review_spoiler, false)
+FROM episodes ep
+LEFT JOIN user_episodes ue
+       ON ue.series_id = ep.series_id AND ue.season = ep.season
+      AND ue.number = ep.number AND ue.user_id = $2
+WHERE ep.series_id = $1 AND ep.season = $3 AND ep.number = $4`,
+		seriesID, userID, season, number).Scan(
+		&ep.Season, &ep.Number, &ep.Name, &ep.AirDate, &ep.Runtime, &ep.Overview,
+		&ep.Watched, &ep.Rating, &ep.Review, &ep.Spoiler)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Episode{}, ErrNotFound
+	}
+	if err != nil {
+		return Episode{}, fmt.Errorf("get episode: %w", err)
+	}
+	return ep, nil
+}
+
+// SaveEpisodeState grava nota/resenha/spoiler sem mexer no "visto".
+func (s *Store) SaveEpisodeState(ctx context.Context, userID, seriesID int64, season, number, rating int, review string, spoiler bool) error {
+	if rating < 0 || rating > 10 {
+		return ErrInvalidRating
+	}
+	_, err := s.pool.Exec(ctx, `
+INSERT INTO user_episodes (user_id, series_id, season, number, rating, review, review_spoiler)
+VALUES ($1, $2, $3, $4, NULLIF($5, 0), NULLIF($6, ''), $7)
+ON CONFLICT (user_id, series_id, season, number) DO UPDATE SET
+    rating = EXCLUDED.rating,
+    review = EXCLUDED.review,
+    review_spoiler = EXCLUDED.review_spoiler`,
+		userID, seriesID, season, number, rating, strings.TrimSpace(review), spoiler)
+	if err != nil {
+		return fmt.Errorf("save episode state: %w", err)
 	}
 	return nil
 }

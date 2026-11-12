@@ -688,5 +688,17 @@
   },
   "series.mark_unwatched": {
     "other": "Desmarcar"
+  },
+  "episode.notes": {
+    "other": "Suas notas deste episódio"
+  },
+  "episode.review_ph": {
+    "other": "O que ficou deste episódio?"
+  },
+  "episode.review_hint": {
+    "other": "Markdown é aceito."
+  },
+  "episode.back": {
+    "other": "Voltar para a série"
   }
 }
