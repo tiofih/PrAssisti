@@ -407,8 +407,6 @@ func (s *Server) currentUser(r *http.Request) auth.User {
 	return auth.User{ID: s.userIDFor(r)}
 }
 
-func (s *Server) isAdmin(r *http.Request) bool { return s.currentUser(r).IsAdmin }
-
 func (s *Server) userIDFor(r *http.Request) int64 {
 	if uid, ok := r.Context().Value(userIDKey).(int64); ok {
 		return uid
