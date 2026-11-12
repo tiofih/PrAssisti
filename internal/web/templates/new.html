@@ -20,6 +20,7 @@
   <section aria-labelledby="tmdb-title">
     <p class="eyebrow" id="tmdb-title">{{call .T "new.from_tmdb"}}</p>
     <form class="toolbar" method="get" action="/movies/new" role="search">
+      <input type="hidden" name="type" value="{{.SearchType}}">
       <div class="field field--wide">
         <label for="tmdb-q">{{call .T "form.search_tmdb"}}</label>
         <input id="tmdb-q" name="q" type="search" value="{{.Query}}" placeholder="{{call .T "new.tmdb_ph"}}" autocomplete="off">
@@ -27,7 +28,29 @@
       <button type="submit" class="ghost">{{call .T "form.search"}}</button>
     </form>
 
-    {{if .Results}}
+    <nav class="chips search-types" aria-label="{{call .T "new.type"}}">
+      <a class="chip" href="/movies/new?type=movie{{if .Query}}&amp;q={{.Query}}{{end}}"{{if eq .SearchType "movie"}} aria-current="true"{{end}}>{{call .T "new.type_movie"}}</a>
+      <a class="chip" href="/movies/new?type=series{{if .Query}}&amp;q={{.Query}}{{end}}"{{if eq .SearchType "series"}} aria-current="true"{{end}}>{{call .T "new.type_series"}}</a>
+    </nav>
+
+    {{if .TVResults}}
+      <ul class="results">
+        {{range .TVResults}}
+          <li>
+            <span class="results__title">{{.Name}}{{if .FirstAirDate}} <span class="results__year">{{year .FirstAirDate}}</span>{{end}}</span>
+            <div class="results__actions">
+              <form method="post" action="/movies">
+                <input type="hidden" name="tmdb_id" value="{{.ID}}">
+                <input type="hidden" name="media_type" value="series">
+                <input type="hidden" name="q" value="{{$.Query}}">
+                <input type="hidden" name="next" value="stay">
+                <button type="submit" class="btn--primary">{{call $.T "form.add"}}</button>
+              </form>
+            </div>
+          </li>
+        {{end}}
+      </ul>
+    {{else if .Results}}
       <ul class="results">
         {{range .Results}}
           <li>

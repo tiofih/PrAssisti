@@ -17,35 +17,37 @@ import (
 )
 
 type fakeCatalog struct {
-	movies       []catalog.Movie
-	err          error
-	created      catalog.MovieInput
-	deleted      int64
-	state        catalog.UserState
-	current      []catalog.QueueItem
-	backup       []catalog.QueueItem
-	queued       int64
-	queueKind    string
-	inQueue      string
-	lists        []catalog.List
-	list         *catalog.List
-	createdList  string
-	removed      int64
-	removedKind  string
-	removedPos   int
-	restored     int64
-	restoredKind string
-	restoredPos  int
-	order        []int64
-	orderKind    string
-	tagAdded     string
-	tagRemoved   string
-	tags         []string
-	movedDir     int
-	statData     catalog.Stats
-	genres       []string
-	lastFilter   catalog.Filter
-	existing     *catalog.Movie
+	movies        []catalog.Movie
+	err           error
+	created       catalog.MovieInput
+	deleted       int64
+	state         catalog.UserState
+	current       []catalog.QueueItem
+	backup        []catalog.QueueItem
+	queued        int64
+	queueKind     string
+	inQueue       string
+	lists         []catalog.List
+	list          *catalog.List
+	createdList   string
+	createdSeries catalog.SeriesInput
+	seasons       []catalog.Season
+	removed       int64
+	removedKind   string
+	removedPos    int
+	restored      int64
+	restoredKind  string
+	restoredPos   int
+	order         []int64
+	orderKind     string
+	tagAdded      string
+	tagRemoved    string
+	tags          []string
+	movedDir      int
+	statData      catalog.Stats
+	genres        []string
+	lastFilter    catalog.Filter
+	existing      *catalog.Movie
 }
 
 func (f *fakeCatalog) List(_ context.Context, _ string, _ int64, filter catalog.Filter) ([]catalog.Movie, error) {
@@ -78,7 +80,16 @@ func (f *fakeCatalog) GetList(context.Context, string, int64, int64) (catalog.Li
 
 func (f *fakeCatalog) RenameList(context.Context, int64, int64, string) error { return f.err }
 func (f *fakeCatalog) DeleteList(context.Context, int64, int64) error         { return f.err }
-func (f *fakeCatalog) AddToList(context.Context, int64, int64, int64) error   { return f.err }
+func (f *fakeCatalog) CreateSeries(_ context.Context, _ int64, in catalog.SeriesInput) (int64, error) {
+	f.createdSeries = in
+	return 42, f.err
+}
+
+func (f *fakeCatalog) Seasons(context.Context, int64, int64) ([]catalog.Season, error) {
+	return f.seasons, f.err
+}
+
+func (f *fakeCatalog) AddToList(context.Context, int64, int64, int64) error { return f.err }
 func (f *fakeCatalog) RemoveFromList(context.Context, int64, int64, int64) error {
 	return f.err
 }
@@ -188,9 +199,12 @@ func (f fakeSettings) Set(_ context.Context, key, value string) error {
 }
 
 type fakeSearch struct {
-	results []tmdb.Movie
-	movie   tmdb.Movie
-	err     error
+	results  []tmdb.Movie
+	movie    tmdb.Movie
+	shows    []tmdb.TVShow
+	show     tmdb.TVShow
+	episodes map[int][]tmdb.Episode
+	err      error
 }
 
 func (f fakeSearch) Search(context.Context, string, int) ([]tmdb.Movie, error) {
@@ -199,6 +213,18 @@ func (f fakeSearch) Search(context.Context, string, int) ([]tmdb.Movie, error) {
 
 func (f fakeSearch) Get(context.Context, int64) (tmdb.Movie, error) {
 	return f.movie, f.err
+}
+
+func (f fakeSearch) SearchTV(context.Context, string) ([]tmdb.TVShow, error) {
+	return f.shows, f.err
+}
+
+func (f fakeSearch) GetTV(context.Context, int64) (tmdb.TVShow, error) {
+	return f.show, f.err
+}
+
+func (f fakeSearch) GetSeason(_ context.Context, _ int64, season int) ([]tmdb.Episode, error) {
+	return f.episodes[season], f.err
 }
 
 func newServer(t *testing.T, cat Catalog) *Server {
@@ -1619,5 +1645,97 @@ func TestLastPageHasNoSentinel(t *testing.T) {
 
 	if strings.Contains(body, `id="scroll-sentinel"`) {
 		t.Fatalf("última página não deveria ter sentinela")
+	}
+}
+
+func TestTVSearchRendersAndAdds(t *testing.T) {
+	fake := &fakeCatalog{}
+	srv := newServer(t, fake)
+	srv.search = fakeSearch{
+		shows: []tmdb.TVShow{{ID: 1399, Name: "A Casa do Dragão", FirstAirDate: "2022-08-21"}},
+		show: tmdb.TVShow{
+			ID: 1399, Name: "A Casa do Dragão", FirstAirDate: "2022-08-21", Overview: "Targaryen.",
+			PosterPath: "/hotd.jpg",
+			Genres:     []tmdb.Genre{{ID: 10765, Name: "Sci-Fi & Fantasy"}},
+			Seasons: []tmdb.Season{
+				{Number: 0, Name: "Especiais", EpisodeCount: 2}, // ignorada
+				{Number: 1, Name: "Temporada 1", AirDate: "2022-08-21", EpisodeCount: 2},
+			},
+		},
+		episodes: map[int][]tmdb.Episode{
+			1: {
+				{Number: 1, Name: "Os Herdeiros do Dragão", AirDate: "2022-08-21", Runtime: 66},
+				{Number: 2, Name: "A Princesa e a Rainha", AirDate: "2022-08-28", Runtime: 59},
+			},
+		},
+	}
+
+	// busca de séries
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/new?type=series&q=casa", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, "A Casa do Dragão") || !strings.Contains(body, `value="series"`) {
+		t.Fatalf("resultado de série não renderizado:\n%s", body)
+	}
+
+	// adicionar
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/movies", strings.NewReader("tmdb_id=1399&media_type=series&next=stay&q=casa"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	srv.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	got := fake.createdSeries
+	if got.Title != "A Casa do Dragão" || got.TMDBID != 1399 {
+		t.Fatalf("série criada = %+v", got)
+	}
+	if len(got.Seasons) != 1 || got.Seasons[0].Number != 1 {
+		t.Fatalf("temporada 0 deveria ser ignorada: %+v", got.Seasons)
+	}
+	if len(got.Seasons[0].Episodes) != 2 || got.Seasons[0].Episodes[0].Runtime != 66 {
+		t.Fatalf("episódios não vieram: %+v", got.Seasons[0].Episodes)
+	}
+	if len(got.Genres) != 1 {
+		t.Fatalf("gêneros ausentes: %v", got.Genres)
+	}
+	if loc := rec.Header().Get("Location"); !strings.Contains(loc, "type=series") || !strings.Contains(loc, "flash=added") {
+		t.Fatalf("Location = %q", loc)
+	}
+}
+
+func TestSeriesDetailShowsSeasons(t *testing.T) {
+	fake := &fakeCatalog{
+		movies: []catalog.Movie{{ID: 1, Title: "A Casa do Dragão", MediaType: catalog.MediaSeries}},
+		seasons: []catalog.Season{
+			{Number: 1, Name: "Temporada 1", EpisodeCount: 2, Episodes: []catalog.Episode{
+				{Season: 1, Number: 1, Name: "Os Herdeiros", Runtime: 66, Watched: true},
+				{Season: 1, Number: 2, Name: "A Princesa", Runtime: 59},
+			}},
+		},
+	}
+	srv := newServer(t, fake)
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1", nil))
+	body := rec.Body.String()
+
+	if !strings.Contains(body, `id="seasons-title"`) || !strings.Contains(body, "Temporada 1") {
+		t.Fatalf("painel de temporadas ausente:\n%s", body)
+	}
+	if !strings.Contains(body, "Os Herdeiros") || !strings.Contains(body, "A Princesa") {
+		t.Fatalf("episódios não listados")
+	}
+	if !strings.Contains(body, `episode is-watched`) {
+		t.Fatalf("episódio visto não marcado")
+	}
+}
+
+func TestMovieDetailHasNoSeasonsPanel(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau", MediaType: catalog.MediaMovie}}})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1", nil))
+	if strings.Contains(rec.Body.String(), `id="seasons-title"`) {
+		t.Fatalf("filme não pode ter painel de temporadas")
 	}
 }

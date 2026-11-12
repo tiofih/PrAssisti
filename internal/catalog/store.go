@@ -30,7 +30,7 @@ func scanMovie(row scannable) (Movie, error) {
 		review                   string
 		spoiler                  bool
 	)
-	if err := row.Scan(&m.ID, &m.Title, &year, &runtime, &poster, &overview, &status, &rating, &review, &spoiler, &m.Tags); err != nil {
+	if err := row.Scan(&m.ID, &m.Title, &year, &runtime, &poster, &overview, &status, &rating, &review, &spoiler, &m.MediaType, &m.Tags); err != nil {
 		return Movie{}, err
 	}
 	m.Year = year
