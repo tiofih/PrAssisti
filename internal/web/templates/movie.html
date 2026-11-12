@@ -57,6 +57,21 @@
         <a class="btn" href="/movies/{{.Movie.ID}}/edit">{{call .T "form.edit"}}</a>
       </div>
 
+      {{if .Lists}}
+        <section class="panel" aria-labelledby="add-list-title">
+          <h2 id="add-list-title">{{call .T "lists.add_to"}}</h2>
+          <form class="inline-form" method="post" action="/movies/{{.Movie.ID}}/lists">
+            <div class="field">
+              <label for="list-pick">{{call .T "lists.pick"}}</label>
+              <select id="list-pick" name="list_id">
+                {{range .Lists}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+              </select>
+            </div>
+            <button type="submit" class="btn--primary">{{call .T "lists.add"}}</button>
+          </form>
+        </section>
+      {{end}}
+
       <section class="panel panel--tags" aria-labelledby="tags-title">
         <h2 id="tags-title">{{call .T "tags.title"}}</h2>
         {{if .Movie.Tags}}

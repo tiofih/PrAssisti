@@ -285,7 +285,7 @@
     "other": "Pôster de"
   },
   "status.planned": {
-    "other": "Na lista"
+    "other": "Para ver"
   },
   "status.watching": {
     "other": "Assistindo"
@@ -583,5 +583,71 @@
   },
   "queue.remove_from": {
     "other": "Remover da fila"
+  },
+  "lists.title": {
+    "other": "Listas"
+  },
+  "lists.subtitle": {
+    "other": "Recortes seus da biblioteca: infância, natal, sessão da tarde."
+  },
+  "lists.new": {
+    "other": "Nova lista"
+  },
+  "lists.name_ph": {
+    "other": "ex.: Sessão da tarde"
+  },
+  "lists.create": {
+    "other": "Criar lista"
+  },
+  "lists.items": {
+    "other": "filmes"
+  },
+  "lists.empty_title": {
+    "other": "Nenhuma lista ainda"
+  },
+  "lists.empty": {
+    "other": "Listas são recortes curados por você — não confundir com a biblioteca, que é tudo."
+  },
+  "lists.empty_items_title": {
+    "other": "Lista vazia"
+  },
+  "lists.empty_items": {
+    "other": "Abra um filme da biblioteca e adicione a esta lista."
+  },
+  "lists.rename": {
+    "other": "Nome da lista"
+  },
+  "lists.rename_save": {
+    "other": "Renomear"
+  },
+  "lists.delete": {
+    "other": "Excluir lista"
+  },
+  "lists.confirm_delete": {
+    "other": "Excluir esta lista? Os filmes continuam na biblioteca."
+  },
+  "lists.remove_item": {
+    "other": "Tirar da lista"
+  },
+  "lists.add_to": {
+    "other": "Adicionar a uma lista"
+  },
+  "lists.pick": {
+    "other": "Lista"
+  },
+  "lists.add": {
+    "other": "Adicionar"
+  },
+  "lists.name_required": {
+    "other": "Dê um nome à lista."
+  },
+  "flash.list_added": {
+    "other": "Adicionado à lista."
+  },
+  "flash.list_renamed": {
+    "other": "Lista renomeada."
+  },
+  "flash.list_deleted": {
+    "other": "Lista excluída."
   }
 }

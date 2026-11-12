@@ -27,6 +27,9 @@ type fakeCatalog struct {
 	queued       int64
 	queueKind    string
 	inQueue      string
+	lists        []catalog.List
+	list         *catalog.List
+	createdList  string
 	removed      int64
 	removedKind  string
 	removedPos   int
@@ -52,6 +55,29 @@ func (f *fakeCatalog) List(_ context.Context, _ string, _ int64, filter catalog.
 
 func (f *fakeCatalog) Genres(context.Context) ([]string, error) {
 	return f.genres, nil
+}
+
+func (f *fakeCatalog) CreateList(_ context.Context, _ int64, name string) (int64, error) {
+	f.createdList = name
+	return 1, f.err
+}
+
+func (f *fakeCatalog) Lists(context.Context, int64) ([]catalog.List, error) {
+	return f.lists, f.err
+}
+
+func (f *fakeCatalog) GetList(context.Context, string, int64, int64) (catalog.List, error) {
+	if f.list == nil {
+		return catalog.List{}, catalog.ErrListNotFound
+	}
+	return *f.list, f.err
+}
+
+func (f *fakeCatalog) RenameList(context.Context, int64, int64, string) error { return f.err }
+func (f *fakeCatalog) DeleteList(context.Context, int64, int64) error         { return f.err }
+func (f *fakeCatalog) AddToList(context.Context, int64, int64, int64) error   { return f.err }
+func (f *fakeCatalog) RemoveFromList(context.Context, int64, int64, int64) error {
+	return f.err
 }
 
 func (f *fakeCatalog) QueueKind(context.Context, int64, int64) (string, error) {
@@ -1434,5 +1460,98 @@ func TestOtherPagesStillReachLibrary(t *testing.T) {
 
 	if !strings.Contains(body, `href="/movies" `) && !strings.Contains(body, `href="/movies"`) {
 		t.Fatalf("nav sem link para a Biblioteca")
+	}
+}
+
+func TestListsIndexAndCreate(t *testing.T) {
+	fake := &fakeCatalog{lists: []catalog.List{
+		{ID: 1, Name: "Sessão da tarde", Count: 3},
+		{ID: 2, Name: "Natal", Count: 0},
+	}}
+	srv := newServer(t, fake)
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/lists", nil))
+	body := rec.Body.String()
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if !strings.Contains(body, "Sessão da tarde") || !strings.Contains(body, "3 filmes") {
+		t.Fatalf("listas não renderizadas:\n%s", body)
+	}
+	if !strings.Contains(body, `id="list-name"`) || !strings.Contains(body, "/lists") {
+		t.Fatalf("form de criar lista ausente")
+	}
+
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/lists", strings.NewReader("name=Natal"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	srv.Routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || fake.createdList != "Natal" {
+		t.Fatalf("create: status=%d nome=%q", rec.Code, fake.createdList)
+	}
+}
+
+func TestListDetailShowsItemsAndRemoves(t *testing.T) {
+	fake := &fakeCatalog{list: &catalog.List{
+		ID: 1, Name: "Sessão da tarde", Count: 1,
+		Items: []catalog.Movie{{ID: 7, Title: "Bacurau", Year: 2019}},
+	}}
+	srv := newServer(t, fake)
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/lists/1", nil))
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if !strings.Contains(body, "Bacurau") || !strings.Contains(body, "/movies/7") {
+		t.Fatalf("itens da lista não renderizados")
+	}
+	if !strings.Contains(body, "/lists/1/movies/7/remove") {
+		t.Fatalf("faltou a ação de tirar da lista")
+	}
+	if strings.Contains(body, "Remover da biblioteca") {
+		t.Fatalf("tirar da lista não pode parecer excluir da biblioteca")
+	}
+
+	rec = httptest.NewRecorder()
+	post := httptest.NewRequest(http.MethodPost, "/lists/1/movies/7/remove", nil)
+	srv.Routes().ServeHTTP(rec, post)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("remove: status = %d", rec.Code)
+	}
+}
+
+func TestMoviePageCanAddToList(t *testing.T) {
+	fake := &fakeCatalog{
+		movies: []catalog.Movie{{ID: 7, Title: "Bacurau"}},
+		lists:  []catalog.List{{ID: 1, Name: "Natal"}},
+	}
+	srv := newServer(t, fake)
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/7", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `action="/movies/7/lists"`) || !strings.Contains(body, `value="1"`) {
+		t.Fatalf("form de adicionar a lista ausente:\n%s", body)
+	}
+
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/movies/7/lists", strings.NewReader("list_id=1"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	srv.Routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "/movies/7") {
+		t.Fatalf("addToList: status=%d loc=%q", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestListNotFound(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/lists/99", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rec.Code)
 	}
 }

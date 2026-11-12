@@ -16,6 +16,7 @@
       <nav class="site-nav" aria-label="{{call .T "nav.main"}}">
         <a href="/movies" {{if eq .Nav "movies"}}aria-current="page"{{end}}>{{call .T "nav.movies"}}</a>
         <a href="/queue" {{if eq .Nav "queue"}}aria-current="page"{{end}}>{{call .T "nav.queue"}}</a>
+        <a href="/lists" {{if eq .Nav "lists"}}aria-current="page"{{end}}>{{call .T "lists.title"}}</a>
         <a href="/stats" {{if eq .Nav "stats"}}aria-current="page"{{end}}>{{call .T "stats.title"}}</a>
         <a href="/settings" {{if eq .Nav "settings"}}aria-current="page"{{end}}>{{call .T "nav.settings"}}</a>
       </nav>

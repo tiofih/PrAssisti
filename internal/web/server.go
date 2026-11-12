@@ -42,6 +42,13 @@ type Catalog interface {
 	AddMovieTag(ctx context.Context, movieID int64, name string) error
 	RemoveMovieTag(ctx context.Context, movieID int64, name string) error
 	AllTags(ctx context.Context) ([]string, error)
+	CreateList(ctx context.Context, userID int64, name string) (int64, error)
+	Lists(ctx context.Context, userID int64) ([]catalog.List, error)
+	GetList(ctx context.Context, locale string, userID, listID int64) (catalog.List, error)
+	RenameList(ctx context.Context, userID, listID int64, name string) error
+	DeleteList(ctx context.Context, userID, listID int64) error
+	AddToList(ctx context.Context, userID, listID, movieID int64) error
+	RemoveFromList(ctx context.Context, userID, listID, movieID int64) error
 	Stats(ctx context.Context, userID int64) (catalog.Stats, error)
 }
 
@@ -175,6 +182,8 @@ type pageData struct {
 	Error     string
 	Statuses  []string
 
+	Lists          []catalog.List
+	List           catalog.List
 	CurrentUser    auth.User
 	Users          []auth.User
 	TMDBConfigured bool
@@ -246,6 +255,13 @@ func (s *Server) Routes() http.Handler {
 	app.HandleFunc("POST /movies/{id}/tags", s.addTag)
 	app.HandleFunc("POST /movies/{id}/tags/remove", s.removeTag)
 	app.HandleFunc("GET /stats", s.stats)
+	app.HandleFunc("GET /lists", s.lists)
+	app.HandleFunc("POST /lists", s.createList)
+	app.HandleFunc("GET /lists/{id}", s.list)
+	app.HandleFunc("POST /lists/{id}/rename", s.renameList)
+	app.HandleFunc("POST /lists/{id}/delete", s.deleteList)
+	app.HandleFunc("POST /movies/{id}/lists", s.addToList)
+	app.HandleFunc("POST /lists/{id}/movies/{movie}/remove", s.removeFromList)
 	app.HandleFunc("GET /settings", s.settings)
 	app.HandleFunc("POST /settings/password", s.changePassword)
 	app.HandleFunc("POST /settings/users", s.createUser)
@@ -813,6 +829,14 @@ func (s *Server) flashFromQuery(locale string, r *http.Request) (string, int64, 
 		return s.bundle.T(locale, "flash.saved"), 0, "", 0
 	case "added":
 		return s.bundle.T(locale, "flash.added"), 0, "", 0
+	case "list_added":
+		return s.bundle.T(locale, "flash.list_added"), 0, "", 0
+	case "list_renamed":
+		return s.bundle.T(locale, "flash.list_renamed"), 0, "", 0
+	case "list_deleted":
+		return s.bundle.T(locale, "flash.list_deleted"), 0, "", 0
+	case "list_name":
+		return s.bundle.T(locale, "lists.name_required"), 0, "", 0
 	case "tagged":
 		return s.bundle.T(locale, "flash.tagged"), 0, "", 0
 	case "password":
@@ -991,6 +1015,10 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		slog.Warn("list tags", "error", err)
 	}
+	lists, err := s.cat.Lists(r.Context(), s.userIDFor(r))
+	if err != nil {
+		slog.Warn("list lists", "error", err)
+	}
 	flash, undo, kind, position := s.flashFromQuery(locale, r)
 	s.render(w, "movie", pageData{
 		T:         s.bundle.Func(locale),
@@ -1001,6 +1029,7 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		Movie:     movie,
 		QueueKind: queueKind,
 		AllTags:   allTags,
+		Lists:     lists,
 		Review:    template.HTML(markdown.RenderHTML(movie.Review)), //nolint:gosec // HTML já sanitizado pelo goldmark
 		Statuses:  catalog.Statuses(),
 		Flash:     flash,
@@ -1084,6 +1113,168 @@ func (s *Server) previewMovie(w http.ResponseWriter, r *http.Request) {
 		Nav:     "new",
 		Preview: &preview,
 	})
+}
+
+// lists mostra as listas curadas do usuário.
+func (s *Server) lists(w http.ResponseWriter, r *http.Request) {
+	locale := s.locale(r)
+	lists, err := s.cat.Lists(r.Context(), s.userIDFor(r))
+	if err != nil {
+		slog.Error("list lists", "error", err)
+		http.Error(w, s.bundle.T(locale, "err.generic"), http.StatusBadGateway)
+		return
+	}
+	flash, _, _, _ := s.flashFromQuery(locale, r)
+	s.render(w, "lists", pageData{
+		T:      s.bundle.Func(locale),
+		Locale: locale,
+		UserID: s.userIDFor(r),
+		Title:  s.bundle.T(locale, "lists.title"),
+		Nav:    "lists",
+		Lists:  lists,
+		Flash:  flash,
+	})
+}
+
+// createList cria uma lista e abre ela.
+func (s *Server) createList(w http.ResponseWriter, r *http.Request) {
+	locale := s.locale(r)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, s.bundle.T(locale, "err.form"), http.StatusBadRequest)
+		return
+	}
+	id, err := s.cat.CreateList(r.Context(), s.userIDFor(r), r.FormValue("name"))
+	if errors.Is(err, catalog.ErrEmptyListName) {
+		http.Redirect(w, r, "/lists?flash=list_name", http.StatusSeeOther)
+		return
+	}
+	if err != nil {
+		slog.Error("create list", "error", err)
+		http.Error(w, s.bundle.T(locale, "err.generic"), http.StatusBadGateway)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/lists/%d", id), http.StatusSeeOther)
+}
+
+// list mostra uma lista com os filmes dela.
+func (s *Server) list(w http.ResponseWriter, r *http.Request) {
+	locale := s.locale(r)
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	list, err := s.cat.GetList(r.Context(), locale, s.userIDFor(r), id)
+	if errors.Is(err, catalog.ErrListNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		slog.Error("get list", "error", err)
+		http.Error(w, s.bundle.T(locale, "err.generic"), http.StatusBadGateway)
+		return
+	}
+	for i := range list.Items {
+		list.Items[i].Poster = posterURL(list.Items[i].Poster)
+	}
+	s.render(w, "list", pageData{
+		T:      s.bundle.Func(locale),
+		Locale: locale,
+		UserID: s.userIDFor(r),
+		Title:  list.Name,
+		Nav:    "lists",
+		List:   list,
+	})
+}
+
+func (s *Server) renameList(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.listIDFromPath(w, r)
+	if !ok {
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, s.bundle.T(s.locale(r), "err.form"), http.StatusBadRequest)
+		return
+	}
+	if err := s.cat.RenameList(r.Context(), s.userIDFor(r), id, r.FormValue("name")); err != nil {
+		if errors.Is(err, catalog.ErrEmptyListName) || errors.Is(err, catalog.ErrListNotFound) {
+			http.Redirect(w, r, "/lists", http.StatusSeeOther)
+			return
+		}
+		slog.Error("rename list", "error", err)
+		http.Error(w, s.bundle.T(s.locale(r), "err.generic"), http.StatusBadGateway)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/lists/%d?flash=list_renamed", id), http.StatusSeeOther)
+}
+
+func (s *Server) deleteList(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.listIDFromPath(w, r)
+	if !ok {
+		return
+	}
+	if err := s.cat.DeleteList(r.Context(), s.userIDFor(r), id); err != nil && !errors.Is(err, catalog.ErrListNotFound) {
+		slog.Error("delete list", "error", err)
+		http.Error(w, s.bundle.T(s.locale(r), "err.generic"), http.StatusBadGateway)
+		return
+	}
+	http.Redirect(w, r, "/lists?flash=list_deleted", http.StatusSeeOther)
+}
+
+// addToList põe o filme numa lista escolhida no formulário da página dele.
+func (s *Server) addToList(w http.ResponseWriter, r *http.Request) {
+	movieID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	locale := s.locale(r)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, s.bundle.T(locale, "err.form"), http.StatusBadRequest)
+		return
+	}
+	id, err := strconv.ParseInt(r.FormValue("list_id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.Error(w, s.bundle.T(locale, "err.form"), http.StatusBadRequest)
+		return
+	}
+	if err := s.cat.AddToList(r.Context(), s.userIDFor(r), id, movieID); err != nil {
+		if errors.Is(err, catalog.ErrListNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		slog.Error("add to list", "error", err)
+		http.Error(w, s.bundle.T(locale, "err.generic"), http.StatusBadGateway)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/movies/%d?flash=list_added", movieID), http.StatusSeeOther)
+}
+
+func (s *Server) removeFromList(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.listIDFromPath(w, r)
+	if !ok {
+		return
+	}
+	movieID, err := strconv.ParseInt(r.PathValue("movie"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := s.cat.RemoveFromList(r.Context(), s.userIDFor(r), id, movieID); err != nil {
+		slog.Error("remove from list", "error", err)
+		http.Error(w, s.bundle.T(s.locale(r), "err.generic"), http.StatusBadGateway)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/lists/%d", id), http.StatusSeeOther)
+}
+
+func (s *Server) listIDFromPath(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return 0, false
+	}
+	return id, true
 }
 
 // settings mostra a conta atual. Blocos de administração entram depois.
