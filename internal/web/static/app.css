@@ -382,6 +382,75 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
   font-size: var(--step--1);
 }
 
+/* ---------- continuar assistindo ---------- */
+
+.continue { margin-bottom: clamp(20px, 3vw, 32px); }
+.continue__title {
+  font-family: var(--sans);
+  font-size: 0.6875rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--faint);
+  margin-bottom: 0.75rem;
+}
+.continue__list {
+  display: flex;
+  gap: 0.75rem;
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0.5rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.continue__item {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  width: 300px;
+  padding: 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-lg);
+  text-decoration: none;
+}
+.continue__item:hover { border-color: var(--accent); text-decoration: none; }
+.continue__art {
+  flex: none;
+  width: 44px;
+  height: 66px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--surface-2);
+  display: grid;
+  place-items: center;
+}
+.continue__art img { width: 100%; height: 100%; object-fit: cover; }
+.continue__fallback { font-family: var(--serif); color: var(--faint); }
+.continue__body { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.continue__name {
+  font-family: var(--serif);
+  font-size: var(--step-0);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.continue__ep { font-size: 0.75rem; color: var(--muted); }
+.continue__progress { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.2rem; }
+.continue__bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--line-soft);
+  overflow: hidden;
+}
+.continue__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-strong));
+}
+.continue__count { font-size: 0.6875rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+
 /* ---------- barra de controles: status + ordenação + mais filtros ---------- */
 
 .catalog-bar {

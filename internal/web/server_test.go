@@ -34,6 +34,7 @@ type fakeCatalog struct {
 	createdSeries  catalog.SeriesInput
 	episodeKey     string
 	episode        *catalog.Episode
+	continueItems  []catalog.ContinueItem
 	savedRating    int
 	savedReview    string
 	savedSpoiler   bool
@@ -94,6 +95,10 @@ func (f *fakeCatalog) CreateSeries(_ context.Context, _ int64, in catalog.Series
 
 func (f *fakeCatalog) Seasons(context.Context, int64, int64) ([]catalog.Season, error) {
 	return f.seasons, f.err
+}
+
+func (f *fakeCatalog) ContinueWatching(context.Context, int64, int) ([]catalog.ContinueItem, error) {
+	return f.continueItems, f.err
 }
 
 func (f *fakeCatalog) Episode(context.Context, int64, int64, int, int) (catalog.Episode, error) {
@@ -1919,5 +1924,62 @@ func TestEpisodePageRejectsMovieAndMissing(t *testing.T) {
 	series.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1/episodes/9/9", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("inexistente: status = %d, want 404", rec.Code)
+	}
+}
+
+func TestContinueWatchingStrip(t *testing.T) {
+	fake := &fakeCatalog{
+		movies: []catalog.Movie{{ID: 35, Title: "A Casa do Dragão"}},
+		continueItems: []catalog.ContinueItem{{
+			MovieID: 35, Title: "A Casa do Dragão", Season: 2, Number: 3,
+			EpisodeName: "O Moinho Quebrado", Watched: 12, Total: 26,
+		}},
+	}
+	srv := newServer(t, fake)
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies", nil))
+	body := rec.Body.String()
+
+	if !strings.Contains(body, `id="continue-title"`) {
+		t.Fatalf("faixa de continuar assistindo ausente:\n%s", body)
+	}
+	if !strings.Contains(body, "/movies/35/episodes/2/3") {
+		t.Fatalf("link deveria ir direto ao próximo episódio")
+	}
+	if !strings.Contains(body, "T2E3") || !strings.Contains(body, "12/26") {
+		t.Fatalf("episódio ou progresso ausentes")
+	}
+	if !strings.Contains(body, `width: 47%`) && !strings.Contains(body, `width: 46%`) {
+		t.Fatalf("barra proporcional ausente")
+	}
+}
+
+func TestContinueWatchingHiddenWithFilters(t *testing.T) {
+	fake := &fakeCatalog{
+		movies:        []catalog.Movie{{ID: 1, Title: "Bacurau"}},
+		continueItems: []catalog.ContinueItem{{MovieID: 35, Title: "Série", Season: 1, Number: 2, Watched: 1, Total: 10}},
+	}
+	srv := newServer(t, fake)
+
+	// sem filtro: aparece
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies", nil))
+	if !strings.Contains(rec.Body.String(), `id="continue-title"`) {
+		t.Fatalf("deveria aparecer sem filtro")
+	}
+
+	// com filtro: some
+	rec = httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies?q=bacurau", nil))
+	if strings.Contains(rec.Body.String(), `id="continue-title"`) {
+		t.Fatalf("não deveria aparecer em resultado filtrado")
+	}
+
+	// página 2: some
+	rec = httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies?page=2", nil))
+	if strings.Contains(rec.Body.String(), `id="continue-title"`) {
+		t.Fatalf("não deveria aparecer na página 2")
 	}
 }

@@ -15,6 +15,35 @@
     <a class="btn btn--primary" href="/movies/new">+ {{call .T "nav.new"}}</a>
   </div>
 
+  {{if .Continue}}
+    <section class="continue" aria-labelledby="continue-title">
+      <h2 id="continue-title" class="continue__title">{{call .T "continue.title"}}</h2>
+      <ul class="continue__list">
+        {{range .Continue}}
+          <li>
+            <a class="continue__item" href="/movies/{{.MovieID}}/episodes/{{.Season}}/{{.Number}}">
+              <span class="continue__art">
+                {{if .Poster}}
+                  <img src="{{.Poster}}" alt="" loading="lazy" aria-hidden="true">
+                {{else}}
+                  <span class="continue__fallback" aria-hidden="true">{{printf "%.1s" .Title}}</span>
+                {{end}}
+              </span>
+              <span class="continue__body">
+                <span class="continue__name">{{.Title}}</span>
+                <span class="continue__ep">T{{.Season}}E{{.Number}}{{if .EpisodeName}} — {{.EpisodeName}}{{end}}</span>
+                <span class="continue__progress">
+                  <span class="continue__bar"><span style="width: {{pct .Watched .Total}}%"></span></span>
+                  <span class="continue__count">{{.Watched}}/{{.Total}}</span>
+                </span>
+              </span>
+            </a>
+          </li>
+        {{end}}
+      </ul>
+    </section>
+  {{end}}
+
   <div class="catalog-bar">
     <nav class="chips" aria-label="{{call .T "filter.status"}}">
       {{range .StatusChips}}

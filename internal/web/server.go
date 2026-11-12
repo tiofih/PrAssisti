@@ -52,6 +52,7 @@ type Catalog interface {
 	SetEpisodeWatched(ctx context.Context, userID, seriesID int64, season, number int, watched bool) error
 	Episode(ctx context.Context, userID, seriesID int64, season, number int) (catalog.Episode, error)
 	SaveEpisodeState(ctx context.Context, userID, seriesID int64, season, number, rating int, review string, spoiler bool) error
+	ContinueWatching(ctx context.Context, userID int64, limit int) ([]catalog.ContinueItem, error)
 	AddToList(ctx context.Context, userID, listID, movieID int64) error
 	RemoveFromList(ctx context.Context, userID, listID, movieID int64) error
 	Stats(ctx context.Context, userID int64) (catalog.Stats, error)
@@ -198,6 +199,7 @@ type pageData struct {
 	Error        string
 	Statuses     []string
 
+	Continue       []catalog.ContinueItem
 	Lists          []catalog.List
 	List           catalog.List
 	CurrentUser    auth.User
@@ -519,6 +521,18 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		slog.Warn("list tags", "error", err)
 	}
+	// Continuar assistindo só aparece na primeira página, sem filtro: é um
+	// atalho, não resultado de busca.
+	var continueItems []catalog.ContinueItem
+	if page == 1 && !normIsFiltered(filter) {
+		continueItems, err = s.cat.ContinueWatching(r.Context(), s.userIDFor(r), 6)
+		if err != nil {
+			slog.Warn("continue watching", "error", err)
+		}
+		for i := range continueItems {
+			continueItems[i].Poster = posterURL(continueItems[i].Poster)
+		}
+	}
 	norm := filter.Normalize()
 	norm.Limit = perPage
 	data := pageData{
@@ -536,6 +550,7 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 		HasCrewFilter:     norm.Director != "" || norm.Actor != "",
 		Genres:            genres,
 		Tags:              tags,
+		Continue:          continueItems,
 		Sorts:             s.sortOptions(locale, r, norm.Sort),
 		Statuses:          catalog.Statuses(),
 		Page:              page,
@@ -1657,6 +1672,12 @@ func (s *Server) episodeContext(w http.ResponseWriter, r *http.Request, locale s
 		Statuses: catalog.Statuses(),
 		Flash:    flash,
 	}, true
+}
+
+// normIsFiltered diz se algum filtro foi aplicado (para não misturar
+// "continuar assistindo" com resultado filtrado).
+func normIsFiltered(f catalog.Filter) bool {
+	return f.Normalize().ActiveCount() > 0
 }
 
 // percent arredonda para cima para a barra não parecer vazia com 1 de 10.
