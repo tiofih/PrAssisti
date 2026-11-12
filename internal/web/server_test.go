@@ -1819,3 +1819,30 @@ func TestEpisodeToggleRejectsBadParams(t *testing.T) {
 		}
 	}
 }
+
+func TestEpisodeTogglePartialAvoidsReload(t *testing.T) {
+	fake := &fakeCatalog{movies: []catalog.Movie{{ID: 1, MediaType: catalog.MediaSeries}}}
+	srv := newServer(t, fake)
+
+	// com X-Partial: 204, sem redirect — o JS atualiza na tela
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/movies/1/episodes", strings.NewReader("season=2&number=5&watched=1"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Partial", "1")
+	srv.Routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", rec.Code)
+	}
+	if fake.episodeKey != "2-5" || !fake.episodeWatched {
+		t.Fatalf("não gravou: %q/%v", fake.episodeKey, fake.episodeWatched)
+	}
+
+	// sem o header: redirect com âncora (fallback sem JS)
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/movies/1/episodes", strings.NewReader("season=2&number=5&watched=0"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	srv.Routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "#season-2") {
+		t.Fatalf("fallback: status=%d loc=%q", rec.Code, rec.Header().Get("Location"))
+	}
+}

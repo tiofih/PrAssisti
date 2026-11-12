@@ -863,8 +863,9 @@ textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
 }
 .users tbody th { font-weight: 600; color: var(--text); white-space: nowrap; padding-right: 1rem; }
 /* .panel form é grid; o form de reset por linha precisa ser flex. */
-.panel .inline-form { display: flex; gap: 0.5rem; align-items: center; }
-.panel .inline-form input { min-width: 8rem; }
+/* align-items:end para o botão alinhar com o select, não com o rótulo acima */
+.panel .inline-form { display: flex; gap: 0.5rem; align-items: end; }
+.panel .inline-form input, .panel .inline-form select { min-width: 10rem; }
 .panel .inline-form button { white-space: nowrap; flex: none; }
 .panel h3 { font-size: var(--step-1); margin: 0 0 0.75rem; }
 .visually-hidden {
