@@ -4,12 +4,15 @@ package auth
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/bcrypt"
 
 	"github.com/tiofih/PrAssisti/internal/db"
 )
@@ -235,5 +238,99 @@ func TestUserManagementAgainstPostgres(t *testing.T) {
 	}
 	if !users[1].IsAdmin {
 		t.Fatalf("carla deveria ser admin")
+	}
+}
+
+// Token de sessão só existe em hash no banco, e troca de senha (self-service ou
+// reset administrativo) derruba tudo que estava logado.
+func TestSessionsHashedAndRevoked(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE sessions, users RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+
+	store := NewStore(pool)
+	id, err := store.EnsureUser(ctx, "dono", "senha-antiga-boa", true)
+	if err != nil {
+		t.Fatalf("EnsureUser: %v", err)
+	}
+
+	token, err := store.CreateSession(ctx, id)
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	var stored string
+	if err := pool.QueryRow(ctx, `SELECT token FROM sessions WHERE user_id = $1`, id).Scan(&stored); err != nil {
+		t.Fatalf("select token: %v", err)
+	}
+	if stored == token {
+		t.Fatal("token gravado em texto puro")
+	}
+	want := sha256.Sum256([]byte(token))
+	if stored != fmt.Sprintf("%x", want) {
+		t.Fatalf("token gravado = %q, want sha256 do token", stored)
+	}
+
+	// dois navegadores logados
+	other, err := store.CreateSession(ctx, id)
+	if err != nil {
+		t.Fatalf("CreateSession 2: %v", err)
+	}
+
+	if err := store.ChangePassword(ctx, id, "senha-antiga-boa", "senha-nova-boa"); err != nil {
+		t.Fatalf("ChangePassword: %v", err)
+	}
+	for _, tk := range []string{token, other} {
+		if _, err := store.UserForSession(ctx, tk); !errors.Is(err, ErrInvalidSession) {
+			t.Fatalf("sessão %q sobreviveu à troca de senha: %v", tk, err)
+		}
+	}
+
+	// reset administrativo também derruba
+	third, err := store.CreateSession(ctx, id)
+	if err != nil {
+		t.Fatalf("CreateSession 3: %v", err)
+	}
+	if err := store.SetPassword(ctx, id, "outra-senha-boa"); err != nil {
+		t.Fatalf("SetPassword: %v", err)
+	}
+	if _, err := store.UserForSession(ctx, third); !errors.Is(err, ErrInvalidSession) {
+		t.Fatalf("sessão sobreviveu ao reset administrativo: %v", err)
+	}
+
+	// hash de custo antigo é regravado com o custo novo no login
+	old, err := bcrypt.GenerateFromPassword([]byte("outra-senha-boa"), 10)
+	if err != nil {
+		t.Fatalf("gerar hash antigo: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE users SET password_hash = $2 WHERE id = $1`, id, string(old)); err != nil {
+		t.Fatalf("update hash: %v", err)
+	}
+	if _, err := store.Authenticate(ctx, "dono", "outra-senha-boa"); err != nil {
+		t.Fatalf("Authenticate: %v", err)
+	}
+	var rehashed string
+	if err := pool.QueryRow(ctx, `SELECT password_hash FROM users WHERE id = $1`, id).Scan(&rehashed); err != nil {
+		t.Fatalf("select hash: %v", err)
+	}
+	if cost, err := bcrypt.Cost([]byte(rehashed)); err != nil || cost != bcryptCost {
+		t.Fatalf("custo após login = %d (%v), want %d", cost, err, bcryptCost)
 	}
 }

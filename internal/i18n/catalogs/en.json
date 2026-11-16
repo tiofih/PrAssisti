@@ -712,5 +712,14 @@
   },
   "movies.random": {
     "other": "Surprise me"
+  },
+  "settings.sessions": {
+    "other": "Sessions"
+  },
+  "settings.sessions_hint": {
+    "other": "Signing out ends every session, including this browser's."
+  },
+  "settings.sessions_logout": {
+    "other": "Sign out everywhere"
   }
 }

@@ -554,6 +554,8 @@ func (fakeAuth) UserForSession(_ context.Context, token string) (int64, error) {
 
 func (fakeAuth) DeleteSession(context.Context, string) error { return nil }
 
+func (fakeAuth) DeleteUserSessions(context.Context, int64) error { return nil }
+
 func (fakeAuth) ChangePassword(context.Context, int64, string, string) error { return nil }
 
 func (fakeAuth) ListUsers(context.Context) ([]auth.User, error) {
@@ -1379,6 +1381,49 @@ func TestChangePasswordFlow(t *testing.T) {
 	}
 	if loc := rec.Header().Get("Location"); !strings.Contains(loc, "flash=password") {
 		t.Fatalf("Location = %q", loc)
+	}
+	// a troca revogou todas as sessões; o handler devolve uma nova
+	cookies := rec.Result().Cookies()
+	if len(cookies) == 0 || cookies[0].Name != sessionCookie || cookies[0].Value == "" {
+		t.Fatalf("troca de senha não reemitiu a sessão: %v", cookies)
+	}
+}
+
+type fakeAuthRevoker struct {
+	fakeAuth
+	revoked int64
+}
+
+func (f *fakeAuthRevoker) DeleteUserSessions(_ context.Context, userID int64) error {
+	f.revoked = userID
+	return nil
+}
+
+func TestLogoutAllRevokesSessions(t *testing.T) {
+	fa := &fakeAuthRevoker{}
+	bundle, err := i18n.New("pt-BR")
+	if err != nil {
+		t.Fatalf("i18n.New: %v", err)
+	}
+	srv, err := New(&fakeCatalog{}, nil, fakeSettings{}, bundle, "pt-BR", 1, "", fa, false)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/settings/sessions", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "tok"})
+	srv.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login" {
+		t.Fatalf("status=%d location=%q", rec.Code, rec.Header().Get("Location"))
+	}
+	if fa.revoked != 1 {
+		t.Fatalf("sessões revogadas para user %d, want 1", fa.revoked)
+	}
+	cookies := rec.Result().Cookies()
+	if len(cookies) == 0 || cookies[0].MaxAge >= 0 {
+		t.Fatalf("cookie de sessão não foi expirado: %v", cookies)
 	}
 }
 

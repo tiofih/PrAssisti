@@ -77,6 +77,7 @@ type Authenticator interface {
 	CreateUser(ctx context.Context, username, password string, admin bool) error
 	SetPassword(ctx context.Context, userID int64, next string) error
 	DeleteSession(ctx context.Context, token string) error
+	DeleteUserSessions(ctx context.Context, userID int64) error
 }
 
 type Searcher interface {
@@ -289,6 +290,7 @@ func (s *Server) Routes() http.Handler {
 	app.HandleFunc("POST /lists/{id}/movies/{movie}/remove", s.removeFromList)
 	app.HandleFunc("GET /settings", s.settings)
 	app.HandleFunc("POST /settings/password", s.changePassword)
+	app.HandleFunc("POST /settings/sessions", s.logoutAll)
 	app.HandleFunc("POST /settings/users", s.createUser)
 	app.HandleFunc("POST /settings/users/{id}/password", s.resetUserPassword)
 	app.HandleFunc("POST /settings/tmdb", s.saveTMDBKey)
@@ -511,15 +513,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, s.bundle.T(locale, "err.session"), http.StatusInternalServerError)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookie,
-		Value:    token,
-		Path:     "/",
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-		Secure:   s.cookieSecure,
-		MaxAge:   int(auth.SessionDuration.Seconds()),
-	})
+	s.setSessionCookie(w, token)
 	http.Redirect(w, r, "/movies", http.StatusSeeOther)
 }
 
@@ -529,7 +523,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 			_ = s.auth.DeleteSession(r.Context(), c.Value)
 		}
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1})
+	s.clearSessionCookie(w)
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
@@ -1495,6 +1489,45 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 }
 
 // changePassword troca a senha do próprio usuário.
+// setSessionCookie grava o cookie de sessão. É o único cookie com o token.
+func (s *Server) setSessionCookie(w http.ResponseWriter, token string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   s.cookieSecure,
+		MaxAge:   int(auth.SessionDuration.Seconds()),
+	})
+}
+
+// clearSessionCookie expira o cookie no browser.
+func (s *Server) clearSessionCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   s.cookieSecure,
+	})
+}
+
+// logoutAll derruba todas as sessões do usuário, inclusive a atual.
+func (s *Server) logoutAll(w http.ResponseWriter, r *http.Request) {
+	if s.auth != nil {
+		if err := s.auth.DeleteUserSessions(r.Context(), s.userIDFor(r)); err != nil {
+			slog.Error("logout all", "error", err)
+			http.Error(w, s.bundle.T(s.locale(r), "err.generic"), http.StatusBadGateway)
+			return
+		}
+	}
+	s.clearSessionCookie(w)
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
 func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	locale := s.locale(r)
 	if err := r.ParseForm(); err != nil {
@@ -1524,6 +1557,15 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		s.renderSettingsError(w, r, locale, s.bundle.T(locale, "err.generic"))
 		return
 	}
+	// A troca derrubou todas as sessões (inclusive esta): devolve uma nova para
+	// quem acabou de trocar não cair no login.
+	token, err := s.auth.CreateSession(r.Context(), s.userIDFor(r))
+	if err != nil {
+		slog.Error("recreate session after password change", "error", err)
+		s.renderSettingsError(w, r, locale, s.bundle.T(locale, "err.generic"))
+		return
+	}
+	s.setSessionCookie(w, token)
 	http.Redirect(w, r, "/settings?flash=password", http.StatusSeeOther)
 }
 
