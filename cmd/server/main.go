@@ -2,13 +2,12 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -67,10 +66,9 @@ func run() error {
 		return err
 	}
 	if !hasPassword {
-		password := cfg.AdminPassword
-		if password == "" {
-			password = randomPassword()
-			slog.Warn("senha inicial gerada", "usuario", cfg.AdminUser, "senha", password)
+		password, err := bootstrapPassword(cfg.AdminPassword)
+		if err != nil {
+			return err
 		}
 		if _, err := authStore.EnsureUser(ctx, cfg.AdminUser, password, true); err != nil {
 			return err
@@ -123,10 +121,14 @@ func run() error {
 	return httpServer.Shutdown(shutdownCtx)
 }
 
-func randomPassword() string {
-	buf := make([]byte, 12)
-	if _, err := rand.Read(buf); err != nil {
-		return "troque-esta-senha"
+// bootstrapPassword é a senha inicial do admin, vinda do ambiente. Não existe
+// geração automática: a senha teria que ir para o log (docker logs/journal
+// sobrevivem ao restart e a backups) ou para um arquivo que ninguém lê. Falhar
+// o boot é o caminho honesto — e só acontece quando a conta ainda não tem
+// senha.
+func bootstrapPassword(env string) (string, error) {
+	if strings.TrimSpace(env) == "" {
+		return "", errors.New("ADMIN_PASSWORD não definido: defina a senha inicial do admin no ambiente")
 	}
-	return hex.EncodeToString(buf)
+	return env, nil
 }
