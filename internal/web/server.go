@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"embed"
 	"errors"
@@ -1955,12 +1956,19 @@ func (s *Server) renderFormError(w http.ResponseWriter, r *http.Request, name, l
 	})
 }
 
+// render executa o template num buffer e só então escreve. Sem o buffer, um
+// erro no meio da execução já teria mandado 200 + HTML parcial, e o http.Error
+// de depois não conseguiria mais mudar o status.
 func (s *Server) render(w http.ResponseWriter, name string, data pageData) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := s.tpl.ExecuteTemplate(w, name, data); err != nil {
+	var buf bytes.Buffer
+	if err := s.tpl.ExecuteTemplate(&buf, name, data); err != nil {
 		slog.Error("render template", "template", name, "error", err)
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		http.Error(w, s.bundle.T(s.defaultLocale, "err.template"), http.StatusInternalServerError)
+		return
 	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(buf.Bytes())
 }
 
 // locale resolve ?lang= → cookie → Accept-Language (por q-value) → padrão.

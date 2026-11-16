@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -326,6 +327,27 @@ func TestMoviesHasRandomButtonWithActiveFilter(t *testing.T) {
 	}
 	if !strings.Contains(body, "Me surpreenda") {
 		t.Fatalf("botão de aleatório sem rótulo i18n:\n%s", body)
+	}
+}
+
+func TestRenderFailureIsClean500(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}})
+	// Template que escreve parte do HTML e explode no meio: o buffer precisa
+	// segurar o parcial e o cliente ver um 500 limpo.
+	srv.tpl = template.Must(template.New("bad").Parse(
+		`{{define "movies"}}<h1>parcial</h1>{{.NaoExiste.Deep}}{{end}}`))
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies", nil))
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	if body := rec.Body.String(); strings.Contains(body, "parcial") {
+		t.Fatalf("resposta vazou o HTML parcial:\n%s", body)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
+		t.Fatalf("Content-Type = %q, want text/plain", ct)
 	}
 }
 
