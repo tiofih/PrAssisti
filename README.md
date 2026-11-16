@@ -9,7 +9,7 @@ formato de dados e sync bidirecional com o vault Obsidian.
 
 ## Stack
 
-- Go 1.22, `net/http` (roteamento nativo), templates `html/template` + HTMX
+- Go 1.27, `net/http` (roteamento nativo), templates `html/template` + HTMX
 - Postgres 16 (`pgx/v5`), migrations SQL embutidas
 - i18n com `go-i18n` (pt-BR padrão + en)
 - Markdown com `goldmark` + frontmatter YAML
