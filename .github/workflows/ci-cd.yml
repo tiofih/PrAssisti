@@ -62,8 +62,31 @@ jobs:
           version: v2.15.0
           args: --timeout=5m
 
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      # Falha em CVE alcançável a partir do nosso código (não em toda a árvore
+      # de módulos). Versão fixa: o @latest muda de comportamento sem PR.
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+          govulncheck ./...
+      # HIGH+ só. MEDIUM fica de fora porque G203 (Markdown já sanitizado pelo
+      # goldmark), G710 (redirects internos a partir de paths/IDs nossos) e
+      # G304 (leitura dentro do vault, agora via os.Root) são falsos positivos
+      # conhecidos neste repo — documentados aqui em vez de espalhar #nosec.
+      - name: gosec
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
+          gosec -severity high ./...
+
   deploy:
-    needs: [test, lint]
+    needs: [test, lint, security]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
