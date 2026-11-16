@@ -378,3 +378,59 @@ func TestSeriesNoteRoundTrip(t *testing.T) {
 }
 
 func vaultRender(m MovieState) ([]byte, error) { return RenderFilm(m) }
+
+// Pôster do frontmatter é editável por qualquer coisa que escreva no vault:
+// fora da allowlist não entra no banco, e caminho legítimo não é reescrito.
+func TestUpsertRejectsExternalPoster(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+
+	repo := NewRepository(pool)
+	userID, err := repo.EnsureUser(ctx, "poster")
+	if err != nil {
+		t.Fatalf("EnsureUser: %v", err)
+	}
+
+	evil := Film{Path: "Filmes/Suspeito (2020).md", Title: "Suspeito", Poster: "//evil.tld/x.jpg", Hash: "h1", Type: "filmes"}
+	if _, err := repo.UpsertFromFilm(ctx, userID, evil); err != nil {
+		t.Fatalf("UpsertFromFilm: %v", err)
+	}
+	state, err := repo.GetByPath(ctx, evil.Path, userID)
+	if err != nil || state == nil {
+		t.Fatalf("GetByPath: %v / %v", state, err)
+	}
+	if state.Poster != "" {
+		t.Fatalf("pôster externo foi gravado: %q", state.Poster)
+	}
+
+	ok := Film{Path: "Filmes/Ok (2021).md", Title: "Ok", Poster: "Projetos/assets/posters/ok.jpg", Hash: "h2", Type: "filmes"}
+	if _, err := repo.UpsertFromFilm(ctx, userID, ok); err != nil {
+		t.Fatalf("UpsertFromFilm: %v", err)
+	}
+	state, err = repo.GetByPath(ctx, ok.Path, userID)
+	if err != nil || state == nil {
+		t.Fatalf("GetByPath: %v / %v", state, err)
+	}
+	if state.Poster != "Projetos/assets/posters/ok.jpg" {
+		t.Fatalf("caminho do vault foi reescrito: %q", state.Poster)
+	}
+}

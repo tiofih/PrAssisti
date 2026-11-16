@@ -23,6 +23,7 @@ import (
 	"github.com/tiofih/PrAssisti/internal/catalog"
 	"github.com/tiofih/PrAssisti/internal/i18n"
 	"github.com/tiofih/PrAssisti/internal/markdown"
+	"github.com/tiofih/PrAssisti/internal/poster"
 	"github.com/tiofih/PrAssisti/internal/tmdb"
 )
 
@@ -1934,20 +1935,11 @@ func (s *Server) removeTag(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, fmt.Sprintf("/movies/%d", id), http.StatusSeeOther)
 }
 
-// posterURL converte o caminho do vault para a rota /posters quando necessário.
+// posterURL converte o caminho do vault para a rota /posters. Valor fora da
+// allowlist (//host, javascript:, outro domínio) vira vazio: <img src> não
+// pode virar request para fora da app.
 func posterURL(p string) string {
-	p = strings.TrimSpace(p)
-	if p == "" {
-		return ""
-	}
-	if strings.HasPrefix(p, "http://") || strings.HasPrefix(p, "https://") || strings.HasPrefix(p, "/") {
-		return p
-	}
-	const prefix = "Projetos/assets/posters/"
-	if strings.HasPrefix(p, prefix) {
-		return "/posters/" + strings.TrimPrefix(p, prefix)
-	}
-	return p
+	return poster.Normalize(p)
 }
 
 func (s *Server) inputFromForm(r *http.Request) catalog.MovieInput {
@@ -1958,9 +1950,18 @@ func (s *Server) inputFromForm(r *http.Request) catalog.MovieInput {
 		Year:     year,
 		Runtime:  runtime,
 		Overview: r.FormValue("overview"),
-		Poster:   r.FormValue("poster"),
-		Kind:     r.FormValue("kind"),
+		// Poster digitado à mão passa pela allowlist: fora de /posters/ ou do
+		// TMDB vira vazio em vez de virar <img src> para outro host.
+		Poster: posterInput(r.FormValue("poster")),
+		Kind:   r.FormValue("kind"),
 	}
+}
+
+func posterInput(raw string) string {
+	if !poster.Valid(raw) {
+		return ""
+	}
+	return strings.TrimSpace(raw)
 }
 
 func inputFromTMDB(m tmdb.Movie) catalog.MovieInput {

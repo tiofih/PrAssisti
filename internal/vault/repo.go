@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tiofih/PrAssisti/internal/db"
+	"github.com/tiofih/PrAssisti/internal/poster"
 )
 
 type Repository struct {
@@ -192,6 +193,12 @@ func (r *Repository) ListSyncedPaths(ctx context.Context) ([]string, error) {
 }
 
 func (r *Repository) UpsertFromFilm(ctx context.Context, userID int64, f Film) (int64, error) {
+	// O frontmatter é editável por qualquer coisa que escreva no vault: pôster
+	// fora de /posters/ ou do TMDB não entra no banco.
+	if !poster.Valid(f.Poster) {
+		f.Poster = ""
+	}
+
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("begin: %w", err)

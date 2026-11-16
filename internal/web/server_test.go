@@ -2232,3 +2232,56 @@ func TestPosterServedWithoutListing(t *testing.T) {
 		}
 	}
 }
+
+// Pôster fora da allowlist nunca chega no <img src>: //host faria o browser
+// pedir a imagem no servidor do atacante.
+func TestPosterURLAllowlist(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{
+		{ID: 1, Title: "Protocolo relativo", Poster: "//evil.tld/x.jpg"},
+		{ID: 2, Title: "Local", Poster: "/posters/ok.jpg"},
+		{ID: 3, Title: "TMDB", Poster: "https://image.tmdb.org/t/p/w500/a.jpg"},
+		{ID: 4, Title: "Legado", Poster: "Projetos/assets/posters/velho.jpg"},
+	}})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies", nil))
+	body := rec.Body.String()
+
+	if strings.Contains(body, "evil.tld") {
+		t.Fatalf("pôster protocol-relative vazou para o HTML:\n%s", body)
+	}
+	for _, want := range []string{`src="/posters/ok.jpg"`, `src="https://image.tmdb.org/t/p/w500/a.jpg"`, `src="/posters/velho.jpg"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("faltou %s no HTML", want)
+		}
+	}
+}
+
+func TestCreateRejectsExternalPoster(t *testing.T) {
+	fake := &fakeCatalog{}
+	srv := newServer(t, fake)
+	form := url.Values{
+		"title":  {"Bacurau"},
+		"poster": {"//evil.tld/x.jpg"},
+		"kind":   {"filmes"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/movies", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+
+	if fake.created.Poster != "" {
+		t.Fatalf("pôster externo foi gravado: %q", fake.created.Poster)
+	}
+}
+
+func TestPosterDetailPageIsSanitized(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{
+		{ID: 9, Title: "Suspeito", Poster: "//evil.tld/x.jpg"},
+	}})
+	// Get devolve o primeiro da lista no fake.
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/9", nil))
+	if strings.Contains(rec.Body.String(), "evil.tld") {
+		t.Fatalf("ficha vazou pôster externo")
+	}
+}
