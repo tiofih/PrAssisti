@@ -1,10 +1,12 @@
 package web
 
 import (
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -2283,5 +2285,80 @@ func TestPosterDetailPageIsSanitized(t *testing.T) {
 	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/9", nil))
 	if strings.Contains(rec.Body.String(), "evil.tld") {
 		t.Fatalf("ficha vazou pôster externo")
+	}
+}
+
+func TestHTMLIsGzippedWhenAccepted(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}})
+
+	req := httptest.NewRequest(http.MethodGet, "/movies", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+
+	if rec.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("Content-Encoding = %q, want gzip", rec.Header().Get("Content-Encoding"))
+	}
+	zr, err := gzip.NewReader(rec.Body)
+	if err != nil {
+		t.Fatalf("corpo não é gzip: %v", err)
+	}
+	body, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatalf("ler gzip: %v", err)
+	}
+	if !strings.Contains(string(body), "<html") || !strings.Contains(string(body), "Bacurau") {
+		t.Fatalf("corpo descomprimido inesperado:\n%s", body)
+	}
+
+	// Sem Accept-Encoding: corpo em claro.
+	plain := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(plain, httptest.NewRequest(http.MethodGet, "/movies", nil))
+	if enc := plain.Header().Get("Content-Encoding"); enc != "" {
+		t.Fatalf("comprimiu sem o cliente pedir: %q", enc)
+	}
+	if !strings.Contains(plain.Body.String(), "<html") {
+		t.Fatal("corpo deveria ser HTML em claro")
+	}
+}
+
+func TestStaticAssetCacheAndETag(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/static/app.css", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	etag := rec.Header().Get("ETag")
+	if etag == "" {
+		t.Fatal("asset sem ETag")
+	}
+	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "max-age") {
+		t.Fatalf("Cache-Control = %q", cc)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/css") {
+		t.Fatalf("Content-Type = %q", ct)
+	}
+
+	// Revalidação: mesmo ETag volta 304 sem corpo.
+	req := httptest.NewRequest(http.MethodGet, "/static/app.css", nil)
+	req.Header.Set("If-None-Match", etag)
+	again := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(again, req)
+	if again.Code != http.StatusNotModified || again.Body.Len() != 0 {
+		t.Fatalf("revalidação = %d com %d bytes", again.Code, again.Body.Len())
+	}
+
+	// Imagem não é comprimida.
+	img := httptest.NewRecorder()
+	ireq := httptest.NewRequest(http.MethodGet, "/static/icon-192.png", nil)
+	ireq.Header.Set("Accept-Encoding", "gzip")
+	srv.Routes().ServeHTTP(img, ireq)
+	if img.Code != http.StatusOK {
+		t.Fatalf("ícone = %d", img.Code)
+	}
+	if enc := img.Header().Get("Content-Encoding"); enc != "" {
+		t.Fatalf("png foi comprimido: %q", enc)
 	}
 }
