@@ -13,6 +13,7 @@ var icons = map[string]template.HTML{
 	// Ordem alfabética não precisa de desenho: o próprio "A–Z" é o glifo.
 	"text":   template.HTML(`<span aria-hidden="true" class="sort__glyph">A–Z</span>`),
 	"funnel": template.HTML(`<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M1.8 2.6h12.4L9.6 8.4v4.3l-3.2 1.7V8.4z"/></svg>`),
+	"dice":   template.HTML(`<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.4"/><circle cx="5.8" cy="5.8" r="1" fill="currentColor"/><circle cx="10.2" cy="10.2" r="1" fill="currentColor"/><circle cx="10.2" cy="5.8" r="1" fill="currentColor"/><circle cx="5.8" cy="10.2" r="1" fill="currentColor"/></svg>`),
 }
 
 // icon devolve o SVG pelo nome; usado como função de template.

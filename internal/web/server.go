@@ -25,6 +25,7 @@ import (
 
 type Catalog interface {
 	List(ctx context.Context, locale string, userID int64, f catalog.Filter) ([]catalog.Movie, error)
+	Random(ctx context.Context, locale string, userID int64, f catalog.Filter) (catalog.Movie, error)
 	Genres(ctx context.Context) ([]string, error)
 	Get(ctx context.Context, locale string, userID, id int64) (catalog.Movie, error)
 	ByTMDBID(ctx context.Context, locale string, userID, tmdbID int64) (catalog.Movie, error)
@@ -162,6 +163,7 @@ type pageData struct {
 	Movies            []catalog.Movie
 	Filter            catalog.Filter
 	Filtered          bool
+	RandomURL         string
 	ActiveFilterCount int
 	TextFilterCount   int
 	StatusChips       []statusOption
@@ -257,6 +259,7 @@ func (s *Server) Routes() http.Handler {
 	app := http.NewServeMux()
 	app.HandleFunc("GET /", s.home)
 	app.HandleFunc("GET /movies", s.movies)
+	app.HandleFunc("GET /movies/random", s.randomMovie)
 	app.HandleFunc("GET /movies/new", s.newMovieForm)
 	app.HandleFunc("GET /tmdb/{id}", s.previewMovie)
 	app.HandleFunc("POST /movies", s.createMovie)
@@ -546,6 +549,7 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 		Movies:            movies,
 		Filter:            norm,
 		Filtered:          norm.ActiveCount() > 0,
+		RandomURL:         randomURL(r),
 		ActiveFilterCount: norm.ActiveCount(),
 		TextFilterCount:   norm.TextFilterCount(),
 		StatusChips:       s.statusChips(locale, r, norm.Status),
@@ -571,6 +575,35 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, "movies", data)
+}
+
+// randomMovie sorteia uma obra da biblioteca respeitando o filtro ativo e
+// leva direto para a ficha. Sorteio puro: sem peso por nota ou gênero.
+func (s *Server) randomMovie(w http.ResponseWriter, r *http.Request) {
+	locale := s.locale(r)
+	filter := catalog.FilterFromValues(r.URL.Query())
+	movie, err := s.cat.Random(r.Context(), locale, s.userIDFor(r), filter)
+	if errors.Is(err, catalog.ErrNotFound) {
+		http.Redirect(w, r, "/movies", http.StatusSeeOther)
+		return
+	}
+	if err != nil {
+		slog.Error("random movie", "error", err)
+		http.Error(w, s.bundle.T(locale, "err.list_movies"), http.StatusBadGateway)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/movies/%d", movie.ID), http.StatusSeeOther)
+}
+
+// randomURL leva o filtro ativo para o sorteio, sem paginação.
+func randomURL(r *http.Request) string {
+	q := r.URL.Query()
+	q.Del("page")
+	q.Del("fragment")
+	if len(q) == 0 {
+		return "/movies/random"
+	}
+	return "/movies/random?" + q.Encode()
 }
 
 // statusChips monta a barra de status como links: um clique filtra, sem

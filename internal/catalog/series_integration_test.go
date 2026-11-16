@@ -438,3 +438,130 @@ func TestSetSeasonWatchedAgainstPostgres(t *testing.T) {
 		t.Fatalf("desmarcar temporada apagou a nota: %+v", ep)
 	}
 }
+
+// Série com episódio assistido entra em assistindo/assistidos sozinha, e
+// dropped explícito nunca é sobrescrito pelo estado derivado.
+func TestSeriesStatusDerivedFromEpisodes(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'dono')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	store := NewStore(pool)
+	id, err := store.CreateSeries(ctx, 1, SeriesInput{
+		TMDBID: 99, Title: "Série Derivada",
+		Seasons: []Season{{Number: 1, EpisodeCount: 2, Episodes: []Episode{
+			{Season: 1, Number: 1, Name: "Um"},
+			{Season: 1, Number: 2, Name: "Dois"},
+		}}},
+	})
+	if err != nil {
+		t.Fatalf("CreateSeries: %v", err)
+	}
+
+	status := func() string {
+		t.Helper()
+		m, err := store.Get(ctx, "pt-BR", 1, id)
+		if err != nil {
+			t.Fatalf("Get: %v", err)
+		}
+		return m.Status
+	}
+	listed := func(status string) bool {
+		t.Helper()
+		movies, err := store.List(ctx, "pt-BR", 1, Filter{Status: status})
+		if err != nil {
+			t.Fatalf("List(%s): %v", status, err)
+		}
+		for _, m := range movies {
+			if m.ID == id {
+				return true
+			}
+		}
+		return false
+	}
+
+	if got := status(); got != "planned" {
+		t.Fatalf("série nova = %q, want planned", got)
+	}
+
+	// primeiro episódio assistido: assistindo, sem mexer no status da obra.
+	if err := store.SetEpisodeWatched(ctx, 1, id, 1, 1, true); err != nil {
+		t.Fatalf("marcar: %v", err)
+	}
+	if got := status(); got != "watching" {
+		t.Fatalf("com 1 de 2 episódios = %q, want watching", got)
+	}
+	if !listed("watching") {
+		t.Fatalf("série deveria aparecer no filtro assistindo")
+	}
+	if listed("watched") {
+		t.Fatalf("série incompleta não pode aparecer em assistidos")
+	}
+
+	// todos assistidos: assistida.
+	if err := store.SetEpisodeWatched(ctx, 1, id, 1, 2, true); err != nil {
+		t.Fatalf("marcar 2: %v", err)
+	}
+	if got := status(); got != "watched" {
+		t.Fatalf("com todos os episódios = %q, want watched", got)
+	}
+	if !listed("watched") {
+		t.Fatalf("série completa deveria aparecer em assistidos")
+	}
+
+	// desmarcar tudo devolve para planejado.
+	if err := store.SetEpisodeWatched(ctx, 1, id, 1, 1, false); err != nil {
+		t.Fatalf("desmarcar: %v", err)
+	}
+	if err := store.SetEpisodeWatched(ctx, 1, id, 1, 2, false); err != nil {
+		t.Fatalf("desmarcar 2: %v", err)
+	}
+	if got := status(); got != "planned" {
+		t.Fatalf("sem episódios assistidos = %q, want planned", got)
+	}
+
+	// dropped explícito vence o derivado, mesmo com episódio assistido.
+	if err := store.SetUserState(ctx, 1, id, UserState{Status: "dropped"}); err != nil {
+		t.Fatalf("dropped: %v", err)
+	}
+	if err := store.SetEpisodeWatched(ctx, 1, id, 1, 1, true); err != nil {
+		t.Fatalf("marcar: %v", err)
+	}
+	if got := status(); got != "dropped" {
+		t.Fatalf("abandonada com episódio assistido = %q, want dropped", got)
+	}
+	if !listed("dropped") {
+		t.Fatalf("série abandonada deveria aparecer no filtro abandonadas")
+	}
+
+	// e desmarcar de novo não a transforma em assistida sozinha.
+	if err := store.SetEpisodeWatched(ctx, 1, id, 1, 1, false); err != nil {
+		t.Fatalf("desmarcar: %v", err)
+	}
+	if got := status(); got != "dropped" {
+		t.Fatalf("abandonada sem episódios = %q, want dropped", got)
+	}
+}

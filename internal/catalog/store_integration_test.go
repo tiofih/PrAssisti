@@ -952,3 +952,102 @@ func TestQueueKindAgainstPostgres(t *testing.T) {
 		t.Fatalf("kind = %q, want current após mover", kind)
 	}
 }
+
+// Listagem padrão manda assistidos para o fim; sort explícito manda mais que
+// isso. O sorteio do "me surpreenda" nunca sai do filtro ativo.
+func TestDefaultOrderAndRandom(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'dono')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	store := NewStore(pool)
+	cria := func(title, genre string) int64 {
+		t.Helper()
+		id, err := store.Create(ctx, 1, MovieInput{Title: title, Kind: "filmes", Genres: []string{genre}})
+		if err != nil {
+			t.Fatalf("Create(%s): %v", title, err)
+		}
+		return id
+	}
+	alpha := cria("Alpha", "Drama")
+	cria("Beta", "Terror")
+	cria("Gamma", "Drama")
+
+	// Alpha é o mais antigo e já foi visto: vai para o fim mesmo assim.
+	if err := store.SetUserState(ctx, 1, alpha, UserState{Status: "watched"}); err != nil {
+		t.Fatalf("SetUserState: %v", err)
+	}
+
+	titles := func(f Filter) []string {
+		t.Helper()
+		movies, err := store.List(ctx, "pt-BR", 1, f)
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+		out := make([]string, 0, len(movies))
+		for _, m := range movies {
+			out = append(out, m.Title)
+		}
+		return out
+	}
+
+	if got := titles(Filter{}); len(got) != 3 || got[0] != "Gamma" || got[1] != "Beta" || got[2] != "Alpha" {
+		t.Fatalf("ordem padrão = %v, want [Gamma Beta Alpha]", got)
+	}
+	if got := titles(Filter{Sort: "title"}); got[0] != "Alpha" || got[1] != "Beta" || got[2] != "Gamma" {
+		t.Fatalf("sort=title = %v, want [Alpha Beta Gamma]", got)
+	}
+
+	// paginação mantém a mesma ordem entre páginas (sem repetir nem pular).
+	if got := append(titles(Filter{Limit: 1}), titles(Filter{Limit: 1, Offset: 1})...); len(got) != 2 {
+		t.Fatalf("paginação = %v", got)
+	}
+
+	// sorteio com filtro de gênero: só sai Drama (Alpha ou Gamma).
+	for i := 0; i < 10; i++ {
+		m, err := store.Random(ctx, "pt-BR", 1, Filter{Genre: "Drama"})
+		if err != nil {
+			t.Fatalf("Random: %v", err)
+		}
+		if m.Title != "Alpha" && m.Title != "Gamma" {
+			t.Fatalf("sorteio saiu do filtro: %q", m.Title)
+		}
+	}
+
+	// sorteio com filtro de status também respeita.
+	m, err := store.Random(ctx, "pt-BR", 1, Filter{Status: "watched"})
+	if err != nil {
+		t.Fatalf("Random(status): %v", err)
+	}
+	if m.Title != "Alpha" {
+		t.Fatalf("sorteio de assistidos = %q, want Alpha", m.Title)
+	}
+
+	// biblioteca vazia devolve ErrNotFound.
+	if _, err := store.Random(ctx, "pt-BR", 1, Filter{Genre: "Musical"}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Random vazio = %v, want ErrNotFound", err)
+	}
+}

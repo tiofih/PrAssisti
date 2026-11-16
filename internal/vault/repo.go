@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tiofih/PrAssisti/internal/db"
 )
 
 type Repository struct {
@@ -62,7 +64,7 @@ SELECT m.id,
        COALESCE(m.file_hash, '') AS file_hash,
        m.updated_at,
        COALESCE(m.media_type, 'movie') AS media_type,
-       COALESCE(um.status, '') AS status,
+       (` + db.StatusExpr + `) AS status,
        COALESCE(um.rating, 0) AS rating,
        COALESCE(um.review, '') AS review,
        COALESCE(um.review_spoiler, false) AS review_spoiler

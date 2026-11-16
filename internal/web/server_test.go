@@ -68,6 +68,14 @@ func (f *fakeCatalog) List(_ context.Context, _ string, _ int64, filter catalog.
 	return f.movies, f.err
 }
 
+func (f *fakeCatalog) Random(_ context.Context, _ string, _ int64, filter catalog.Filter) (catalog.Movie, error) {
+	f.lastFilter = filter
+	if len(f.movies) == 0 {
+		return catalog.Movie{}, catalog.ErrNotFound
+	}
+	return f.movies[0], f.err
+}
+
 func (f *fakeCatalog) Genres(context.Context) ([]string, error) {
 	return f.genres, nil
 }
@@ -278,6 +286,47 @@ func newServer(t *testing.T, cat Catalog) *Server {
 		t.Fatalf("New() error = %v", err)
 	}
 	return srv
+}
+
+func TestMoviesRandomRedirectsToMovie(t *testing.T) {
+	cat := &fakeCatalog{movies: []catalog.Movie{{ID: 7, Title: "Bacurau"}}}
+	srv := newServer(t, cat)
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/random?genre=Drama", nil))
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want 303", rec.Code)
+	}
+	if loc := rec.Header().Get("Location"); loc != "/movies/7" {
+		t.Fatalf("Location = %q, want /movies/7", loc)
+	}
+	if cat.lastFilter.Genre != "Drama" {
+		t.Fatalf("sorteio deveria levar o filtro ativo, veio %+v", cat.lastFilter)
+	}
+}
+
+func TestMoviesRandomEmptyLibraryReturnsToList(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/random", nil))
+
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/movies" {
+		t.Fatalf("status/Location = %d %q, want 303 /movies", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestMoviesHasRandomButtonWithActiveFilter(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies?genre=Drama", nil))
+
+	body := rec.Body.String()
+	if !strings.Contains(body, `href="/movies/random?genre=Drama"`) {
+		t.Fatalf("botão de aleatório deveria preservar o filtro:\n%s", body)
+	}
+	if !strings.Contains(body, "Me surpreenda") {
+		t.Fatalf("botão de aleatório sem rótulo i18n:\n%s", body)
+	}
 }
 
 func TestMoviesRendersCatalog(t *testing.T) {

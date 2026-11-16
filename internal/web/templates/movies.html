@@ -12,7 +12,10 @@
       <h1>{{call .T "nav.movies"}}</h1>
       <p>{{call .T "movies.subtitle"}}</p>
     </div>
-    <a class="btn btn--primary" href="/movies/new">+ {{call .T "nav.new"}}</a>
+    <div class="page-head__actions">
+      <a class="btn" href="{{.RandomURL}}" title="{{call .T "movies.random"}}">{{icon "dice"}} {{call .T "movies.random"}}</a>
+      <a class="btn btn--primary" href="/movies/new">+ {{call .T "nav.new"}}</a>
+    </div>
   </div>
 
   {{if .Continue}}
