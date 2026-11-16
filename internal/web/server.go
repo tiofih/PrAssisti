@@ -12,6 +12,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -279,6 +281,7 @@ func (s *Server) Routes() http.Handler {
 	app.HandleFunc("POST /movies/{id}/seasons/{season}", s.toggleSeason)
 	app.HandleFunc("GET /movies/{id}/episodes/{season}/{number}", s.episodePage)
 	app.HandleFunc("POST /movies/{id}/episodes/{season}/{number}", s.saveEpisode)
+	app.HandleFunc("GET /posters/{name...}", s.poster)
 	app.HandleFunc("POST /movies/{id}/tags", s.addTag)
 	app.HandleFunc("POST /movies/{id}/tags/remove", s.removeTag)
 	app.HandleFunc("GET /stats", s.stats)
@@ -310,9 +313,6 @@ func (s *Server) Routes() http.Handler {
 		s.serveStatic(w, "icon.svg", "image/svg+xml")
 	})
 	root.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticRoot))))
-	if s.posterDir != "" {
-		root.Handle("GET /posters/", http.StripPrefix("/posters/", http.FileServer(http.Dir(s.posterDir))))
-	}
 	root.Handle("/", s.requireAuth(app))
 	return s.securityHeaders(s.sameOrigin(root))
 }
@@ -379,6 +379,39 @@ func hostOnly(host string) string {
 		return h
 	}
 	return host
+}
+
+// poster serve um pôster do diretório do vault. Fica atrás do auth: sem
+// sessão não há listagem nem arquivo. A leitura usa os.Root, então nome com
+// "../" não sai do diretório de pôsteres.
+func (s *Server) poster(w http.ResponseWriter, r *http.Request) {
+	if s.posterDir == "" {
+		http.NotFound(w, r)
+		return
+	}
+	dir, err := os.OpenRoot(s.posterDir)
+	if err != nil {
+		slog.Error("abrir diretório de pôsteres", "error", err)
+		http.NotFound(w, r)
+		return
+	}
+	defer dir.Close()
+
+	f, err := dir.Open(filepath.FromSlash(r.PathValue("name")))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil || info.IsDir() {
+		// Diretório nunca lista: só arquivo existente sai daqui.
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 }
 
 func (s *Server) serveStatic(w http.ResponseWriter, name, contentType string) {

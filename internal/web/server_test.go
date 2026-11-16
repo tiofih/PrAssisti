@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -2183,5 +2185,50 @@ func TestSeasonFullyWatchedOffersUnmark(t *testing.T) {
 	}
 	if !strings.Contains(body, `name="watched" value="0"`) {
 		t.Fatalf("o form deveria pedir desmarcar")
+	}
+}
+
+func TestPostersRequireAuth(t *testing.T) {
+	srv := newServerWithAuth(t, &fakeCatalog{})
+	srv.posterDir = t.TempDir()
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/posters/qualquer.jpg", nil))
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login" {
+		t.Fatalf("status=%d location=%q, want 303 /login", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestPosterServedWithoutListing(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ok.jpg"), []byte("jpg"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	srv := newServerWithAuth(t, &fakeCatalog{})
+	srv.posterDir = dir
+
+	get := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "tok"})
+		srv.Routes().ServeHTTP(rec, req)
+		return rec
+	}
+
+	rec := get("/posters/ok.jpg")
+	if rec.Code != http.StatusOK || rec.Body.String() != "jpg" {
+		t.Fatalf("pôster = %d %q", rec.Code, rec.Body.String())
+	}
+	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Fatalf("Cache-Control = %q, want immutable", cc)
+	}
+
+	for _, path := range []string{"/posters/", "/posters/sub/", "/posters/sub", "/posters/nada.jpg"} {
+		if code := get(path).Code; code != http.StatusNotFound {
+			t.Fatalf("%s = %d, want 404 (sem listagem)", path, code)
+		}
 	}
 }
