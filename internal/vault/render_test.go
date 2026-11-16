@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -38,6 +39,55 @@ func TestNotePathSanitizesColon(t *testing.T) {
 	rel := NotePath(MovieState{Title: "Bingo: O Rei das Manhãs", Year: 2017})
 	if rel != "Filmes/Bingo - O Rei das Manhãs (2017).md" {
 		t.Fatalf("NotePath() = %q", rel)
+	}
+}
+
+// Título é dado livre (TMDB ou digitado à mão): o caminho da nota nunca pode
+// sair de Filmes/ nem virar subpasta escondida.
+func TestNotePathStaysInsideFilmes(t *testing.T) {
+	cases := []struct {
+		name  string
+		title string
+		year  int
+		want  string
+	}{
+		{"simples", "Cidade de Deus", 2002, "Filmes/Cidade de Deus (2002).md"},
+		{"barra", "Face/Off", 1997, "Filmes/Face - Off (1997).md"},
+		{"traversal", "../../etc/passwd", 0, "Filmes/etc - passwd.md"},
+		{"so pontos", "..", 0, "Filmes/Sem título.md"},
+		{"ponto", ".", 0, "Filmes/Sem título.md"},
+		{"vazio", "", 0, "Filmes/Sem título.md"},
+		{"espaços", "   ", 2020, "Filmes/Sem título (2020).md"},
+		{"sobrou barra", `/tmp/x`, 0, "Filmes/tmp - x.md"},
+		{"contrabarra", `a\b`, 0, "Filmes/a - b.md"},
+		{"proibidos", `A*B?C"D<E>F|G`, 0, "Filmes/A - B - C - D - E - F - G.md"},
+		{"acento", "Ação & Aventura", 0, "Filmes/Ação & Aventura.md"},
+		{"espaços internos", "  Um   Filme  ", 0, "Filmes/Um Filme.md"},
+		{"controle", "a\x00b", 0, "Filmes/a - b.md"},
+		{"oculto", ".hidden", 0, "Filmes/hidden.md"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := NotePath(MovieState{Title: c.title, Year: c.year})
+			if got != c.want {
+				t.Fatalf("NotePath(%q) = %q, want %q", c.title, got, c.want)
+			}
+			rel, err := filepath.Rel("Filmes", got)
+			if err != nil || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
+				t.Fatalf("caminho saiu de Filmes/: %q (rel=%q, err=%v)", got, rel, err)
+			}
+		})
+	}
+}
+
+func TestNotePathCutsLongTitle(t *testing.T) {
+	long := strings.Repeat("á", 300)
+	rel := NotePath(MovieState{Title: long, Year: 2020})
+	if len(rel) > 255 {
+		t.Fatalf("nome com %d bytes, acima do limite do filesystem", len(rel))
+	}
+	if strings.Count(rel, "á") != maxNoteNameLen/2 {
+		t.Fatalf("corte não respeitou rune: %q", rel)
 	}
 }
 
