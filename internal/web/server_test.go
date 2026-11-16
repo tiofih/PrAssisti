@@ -351,6 +351,48 @@ func TestRenderFailureIsClean500(t *testing.T) {
 	}
 }
 
+func TestSecurityHeadersOnEveryResponse(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}})
+
+	for _, path := range []string{"/movies", "/static/app.css", "/login"} {
+		rec := httptest.NewRecorder()
+		srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		h := rec.Header()
+		if h.Get("Content-Security-Policy") == "" {
+			t.Fatalf("%s sem Content-Security-Policy", path)
+		}
+		if h.Get("X-Content-Type-Options") != "nosniff" {
+			t.Fatalf("%s sem nosniff", path)
+		}
+		if h.Get("Referrer-Policy") != "same-origin" {
+			t.Fatalf("%s sem Referrer-Policy", path)
+		}
+		if h.Get("X-Frame-Options") != "DENY" {
+			t.Fatalf("%s sem X-Frame-Options", path)
+		}
+	}
+}
+
+// A CSP não permite script inline: as páginas precisam referenciar arquivos.
+func TestPagesUseOnlyExternalScripts(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{
+		movies:  []catalog.Movie{{ID: 1, Title: "Bacurau", MediaType: catalog.MediaSeries}},
+		seasons: []catalog.Season{{Number: 1, EpisodeCount: 1, Episodes: []catalog.Episode{{Season: 1, Number: 1, Name: "Um"}}}},
+	})
+
+	for _, path := range []string{"/movies", "/queue", "/lists", "/movies/1"} {
+		rec := httptest.NewRecorder()
+		srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		body := rec.Body.String()
+		if strings.Contains(body, "<script>") {
+			t.Fatalf("%s tem <script> inline (bloqueado pela CSP)", path)
+		}
+		if !strings.Contains(body, `<script src="/static/`) {
+			t.Fatalf("%s não referencia os scripts externos", path)
+		}
+	}
+}
+
 func TestMoviesRendersCatalog(t *testing.T) {
 	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{
 		{ID: 1, Title: "Cidade de Deus", Year: 2002, Runtime: 130},
@@ -915,9 +957,23 @@ func TestQueuePageHasDragHandles(t *testing.T) {
 	if !strings.Contains(body, `data-queue-list`) || !strings.Contains(body, `class="queue__grip" draggable="true"`) {
 		t.Fatalf("fila sem alça de arraste")
 	}
-	if !strings.Contains(body, `/queue/reorder`) {
-		t.Fatalf("fila sem endpoint de reordenação")
+	if !strings.Contains(body, `src="/static/queue.js"`) {
+		t.Fatalf("fila sem script de reordenação")
 	}
+	if js := getStatic(t, srv, "/static/queue.js"); !strings.Contains(js, "/queue/reorder") {
+		t.Fatalf("script da fila sem endpoint de reordenação")
+	}
+}
+
+// getStatic lê um asset embutido pela própria rota, como o browser faria.
+func getStatic(t *testing.T, srv *Server, path string) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%s = %d", path, rec.Code)
+	}
+	return rec.Body.String()
 }
 
 func TestNewPageRendersTMDBResults(t *testing.T) {
@@ -1739,7 +1795,10 @@ func TestMoviesPageHasScrollSentinel(t *testing.T) {
 	if !strings.Contains(body, `data-next="/movies?page=2"`) {
 		t.Fatalf("sentinela ausente ou sem a próxima página:\n%s", body)
 	}
-	if !strings.Contains(body, "IntersectionObserver") {
+	if !strings.Contains(body, `src="/static/movies.js"`) {
+		t.Fatalf("página sem script de rolagem")
+	}
+	if js := getStatic(t, srv, "/static/movies.js"); !strings.Contains(js, "IntersectionObserver") {
 		t.Fatalf("script de rolagem ausente")
 	}
 	// o pager continua na página como fallback sem JS

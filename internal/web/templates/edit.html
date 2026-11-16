@@ -56,7 +56,7 @@
   <section class="panel" aria-labelledby="danger-title">
     <h2 id="danger-title">{{call .T "form.danger_title"}}</h2>
     <p class="field__hint">{{call .T "form.danger_hint"}}</p>
-    <form method="post" action="/movies/{{.Movie.ID}}/delete" onsubmit="return confirm('{{call .T "form.confirm_delete"}}')">
+    <form method="post" action="/movies/{{.Movie.ID}}/delete" data-confirm="{{call .T "form.confirm_delete"}}">
       <div class="form-actions">
         <button type="submit" class="danger">{{call .T "form.delete"}}</button>
       </div>

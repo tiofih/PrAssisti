@@ -314,7 +314,31 @@ func (s *Server) Routes() http.Handler {
 		root.Handle("GET /posters/", http.StripPrefix("/posters/", http.FileServer(http.Dir(s.posterDir))))
 	}
 	root.Handle("/", s.requireAuth(app))
-	return s.sameOrigin(root)
+	return s.securityHeaders(s.sameOrigin(root))
+}
+
+// cspHeader é a política de conteúdo. Script só de /static (nada inline):
+// todo JS inline virou arquivo, inclusive confirmações de delete.
+const cspHeader = "default-src 'self'; " +
+	"img-src 'self' data: https://image.tmdb.org; " +
+	// style inline: as barras de progresso usam style="width: N%" com valor
+	// calculado no servidor (nenhuma entrada livre). Trocar por <progress>
+	// não muda a segurança, então 'unsafe-inline' fica só no CSS.
+	"style-src 'self' 'unsafe-inline'; " +
+	"script-src 'self'; " +
+	"frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+// securityHeaders aplica os headers de segurança em toda resposta, inclusive
+// assets e páginas de erro.
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", cspHeader)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("X-Frame-Options", "DENY")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // sameOrigin bloqueia POSTs cross-site (CSRF) quando Origin/Referer não batem.
