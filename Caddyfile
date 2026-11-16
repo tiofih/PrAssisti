@@ -1,0 +1,12 @@
+# TLS na frente da app. Com DOMAIN público o Caddy emite o certificado
+# (Let's Encrypt) sozinho e redireciona 80 -> 443. Sem DOMAIN ele usa
+# localhost + CA interna: bom para testar o compose, inútil em produção.
+{$DOMAIN:localhost} {
+	encode zstd gzip
+	reverse_proxy app:8080
+
+	# HSTS: deixe comentado até o HTTPS estar estável por algumas semanas.
+	# HSTS é difícil de reverter (o navegador memoriza), então é um passo
+	# consciente depois do certificado renovando sem erro.
+	# header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}

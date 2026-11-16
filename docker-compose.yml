@@ -18,8 +18,10 @@ services:
   app:
     build: .
     user: "10000:10000"
+    # Só loopback: quem fala com a app é o Caddy. Assim a porta não responde
+    # direto da internet nem por IP.
     ports:
-      - "${APP_PORT:-8080}:8080"
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
     volumes:
       - ${VAULT_PATH:-/opt/data/sync/Filmes}/Projetos/assets/posters:/posters:ro
     environment:
@@ -29,12 +31,31 @@ services:
       DEFAULT_USER: ${DEFAULT_USER:-tiofih}
       ADMIN_USER: ${ADMIN_USER:-tiofih}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      # Cookie de sessão só trafega em TLS. 0 serve só para dev sem proxy.
+      COOKIE_SECURE: ${COOKIE_SECURE:-1}
       TMDB_API_KEY: ${TMDB_API_KEY:-}
       POSTER_DIR: /posters
     depends_on:
       db:
         condition: service_healthy
+
+  # TLS na frente da app: certificado automático (Let's Encrypt) e redirect
+  # 80 -> 443. Sem DOMAIN, usa localhost com CA interna (não serve produção).
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
 
   sync:
     build: .
@@ -53,3 +74,5 @@ services:
 
 volumes:
   pgdata:
+  caddy_data:
+  caddy_config:
