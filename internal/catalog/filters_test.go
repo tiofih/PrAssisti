@@ -184,3 +184,10 @@ func TestTagFilter(t *testing.T) {
 		t.Fatalf("esperava 2 condições de tag:\n%s\nargs=%v", query, args)
 	}
 }
+
+func TestOffsetIsCapped(t *testing.T) {
+	got := Filter{Offset: 999999999, Limit: 10}.Normalize()
+	if got.Offset != MaxOffset {
+		t.Fatalf("Offset = %d, want %d", got.Offset, MaxOffset)
+	}
+}

@@ -123,6 +123,7 @@ ON CONFLICT (series_id, season, number) DO UPDATE SET
 	if err := tx.Commit(ctx); err != nil {
 		return 0, fmt.Errorf("commit: %w", err)
 	}
+	s.invalidateLookups()
 	return id, nil
 }
 

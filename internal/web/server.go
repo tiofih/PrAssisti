@@ -557,6 +557,10 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 	if p, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && p > 0 {
 		page = p
 	}
+	// ?page= sem teto virava OFFSET absurdo por request anônimo.
+	if page > catalog.MaxPage {
+		page = catalog.MaxPage
+	}
 	// Pede uma linha a mais que a página: a linha extra é a sonda que revela
 	// se existe próxima página, sem precisar de COUNT.
 	perPage := catalog.DefaultLimit

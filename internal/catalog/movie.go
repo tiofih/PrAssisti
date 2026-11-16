@@ -135,6 +135,10 @@ type Filter struct {
 const (
 	DefaultLimit = 24
 	MaxLimit     = 100
+	// MaxPage é o teto de ?page= e MaxOffset o do filtro montado à mão. Sem
+	// isso, ?page=999999999 vira OFFSET absurdo a cada request anônimo.
+	MaxPage   = 1000
+	MaxOffset = (MaxPage - 1) * MaxLimit
 )
 
 // StatusExpr é o status efetivo da obra na visão do usuário (ver db.StatusExpr).
@@ -204,6 +208,9 @@ func (f Filter) Normalize() Filter {
 	}
 	if f.Offset < 0 {
 		f.Offset = 0
+	}
+	if f.Offset > MaxOffset {
+		f.Offset = MaxOffset
 	}
 	if _, ok := sortSQL[f.Sort]; !ok {
 		f.Sort = "added"
