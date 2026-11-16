@@ -2362,3 +2362,18 @@ func TestStaticAssetCacheAndETag(t *testing.T) {
 		t.Fatalf("png foi comprimido: %q", enc)
 	}
 }
+
+// ?page= sem teto não pode virar OFFSET absurdo no banco.
+func TestMoviesPageIsCapped(t *testing.T) {
+	fake := &fakeCatalog{}
+	srv := newServer(t, fake)
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies?page=999999999", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if fake.lastFilter.Offset > catalog.MaxPage*catalog.DefaultLimit {
+		t.Fatalf("Offset = %d, acima do teto", fake.lastFilter.Offset)
+	}
+}

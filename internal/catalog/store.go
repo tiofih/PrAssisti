@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -12,8 +14,29 @@ import (
 	"github.com/tiofih/PrAssisti/internal/poster"
 )
 
+// lookupCacheTTL é quanto tempo gêneros/tags ficam em memória. A escrita no
+// próprio app invalida na hora; o TTL cobre escrita de fora (sync do vault).
+const lookupCacheTTL = 60 * time.Second
+
 type Store struct {
 	pool *pgxpool.Pool
+
+	// Gêneros e tags alimentam autocomplete e mudam raramente: cache curto
+	// evita 2 SELECTs por visita em /movies.
+	mu       sync.Mutex
+	genres   []string
+	genresAt time.Time
+	tags     []string
+	tagsAt   time.Time
+}
+
+// invalidateLookups derruba o cache de gêneros/tags depois de qualquer escrita
+// que possa criar ou remover um deles.
+func (s *Store) invalidateLookups() {
+	s.mu.Lock()
+	s.genres, s.tags = nil, nil
+	s.genresAt, s.tagsAt = time.Time{}, time.Time{}
+	s.mu.Unlock()
 }
 
 func NewStore(pool *pgxpool.Pool) *Store {
@@ -88,6 +111,13 @@ func (s *Store) Random(ctx context.Context, locale string, userID int64, f Filte
 // Genres lista os gêneros cadastrados, em ordem alfabética. Alimenta o
 // autocomplete do filtro de gênero.
 func (s *Store) Genres(ctx context.Context) ([]string, error) {
+	s.mu.Lock()
+	cached, at := s.genres, s.genresAt
+	s.mu.Unlock()
+	if cached != nil && time.Since(at) < lookupCacheTTL {
+		return cached, nil
+	}
+
 	rows, err := s.pool.Query(ctx, `SELECT name FROM genres ORDER BY name`)
 	if err != nil {
 		return nil, fmt.Errorf("list genres: %w", err)
@@ -105,6 +135,10 @@ func (s *Store) Genres(ctx context.Context) ([]string, error) {
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate genres: %w", err)
 	}
+
+	s.mu.Lock()
+	s.genres, s.genresAt = genres, time.Now()
+	s.mu.Unlock()
 	return genres, nil
 }
 
@@ -188,6 +222,7 @@ ON CONFLICT (user_id, movie_id) DO NOTHING`, userID, id); err != nil {
 	if err := tx.Commit(ctx); err != nil {
 		return 0, fmt.Errorf("commit: %w", err)
 	}
+	s.invalidateLookups()
 	return id, nil
 }
 
@@ -231,6 +266,7 @@ ON CONFLICT (movie_id, locale) DO UPDATE SET title = EXCLUDED.title`, id, in.Tit
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit: %w", err)
 	}
+	s.invalidateLookups()
 	return nil
 }
 
@@ -317,6 +353,7 @@ ON CONFLICT DO NOTHING`, movieID, tagID); err != nil {
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit: %w", err)
 	}
+	s.invalidateLookups()
 	return nil
 }
 
@@ -328,11 +365,19 @@ WHERE movie_id = $1 AND tag_id = (SELECT id FROM tags WHERE name = $2)`, movieID
 	if err != nil {
 		return fmt.Errorf("unlink tag: %w", err)
 	}
+	s.invalidateLookups()
 	return nil
 }
 
 // AllTags lista todas as tags cadastradas, em ordem alfabética.
 func (s *Store) AllTags(ctx context.Context) ([]string, error) {
+	s.mu.Lock()
+	cached, at := s.tags, s.tagsAt
+	s.mu.Unlock()
+	if cached != nil && time.Since(at) < lookupCacheTTL {
+		return cached, nil
+	}
+
 	rows, err := s.pool.Query(ctx, `SELECT name FROM tags ORDER BY name`)
 	if err != nil {
 		return nil, fmt.Errorf("list tags: %w", err)
@@ -347,7 +392,14 @@ func (s *Store) AllTags(ctx context.Context) ([]string, error) {
 		}
 		tags = append(tags, name)
 	}
-	return tags, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate tags: %w", err)
+	}
+
+	s.mu.Lock()
+	s.tags, s.tagsAt = tags, time.Now()
+	s.mu.Unlock()
+	return tags, nil
 }
 
 // linkGenresAndTags grava os gêneros do filme e os espelha como tags.

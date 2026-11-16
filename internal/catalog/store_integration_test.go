@@ -1051,3 +1051,87 @@ func TestDefaultOrderAndRandom(t *testing.T) {
 		t.Fatalf("Random vazio = %v, want ErrNotFound", err)
 	}
 }
+
+// Gêneros e tags vêm do cache de autocomplete, mas criar/editar filme ou mexer
+// em tag precisa invalidar na hora — senão o datalist fica velho por 60s.
+func TestLookupCacheInvalidatedOnWrite(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'dono')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	store := NewStore(pool)
+	has := func(list []string, want string) bool {
+		for _, v := range list {
+			if v == want {
+				return true
+			}
+		}
+		return false
+	}
+
+	id, err := store.Create(ctx, 1, MovieInput{Title: "Bacurau", Kind: "filmes", Genres: []string{"Drama"}})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	genres, err := store.Genres(ctx)
+	if err != nil {
+		t.Fatalf("Genres: %v", err)
+	}
+	tags, err := store.AllTags(ctx)
+	if err != nil {
+		t.Fatalf("AllTags: %v", err)
+	}
+	if !has(genres, "Drama") || !has(tags, "Drama") {
+		t.Fatalf("gêneros/tags após Create = %v / %v", genres, tags)
+	}
+
+	// segundo filme com gênero novo: a lista em cache precisa abrir
+	if _, err := store.Create(ctx, 1, MovieInput{Title: "Aquarius", Kind: "filmes", Genres: []string{"Suspense"}}); err != nil {
+		t.Fatalf("Create 2: %v", err)
+	}
+	genres, _ = store.Genres(ctx)
+	if !has(genres, "Suspense") {
+		t.Fatalf("gênero novo não apareceu (cache velho): %v", genres)
+	}
+
+	// tag manual e remoção também invalidam
+	if err := store.AddMovieTag(ctx, id, "noir"); err != nil {
+		t.Fatalf("AddMovieTag: %v", err)
+	}
+	tags, _ = store.AllTags(ctx)
+	if !has(tags, "noir") {
+		t.Fatalf("tag nova não apareceu (cache velho): %v", tags)
+	}
+
+	// editar o filme adiciona gênero
+	if err := store.Update(ctx, id, MovieInput{Title: "Bacurau", Kind: "filmes"}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	genres, _ = store.Genres(ctx)
+	if len(genres) == 0 {
+		t.Fatalf("gêneros sumiram após Update: %v", genres)
+	}
+}
