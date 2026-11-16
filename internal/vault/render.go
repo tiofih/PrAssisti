@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/tiofih/PrAssisti/internal/markdown"
 )
@@ -57,11 +58,53 @@ func RenderFilm(m MovieState) ([]byte, error) {
 	return note.Render()
 }
 
-var colonRe = regexp.MustCompile(`\s*:\s*`)
+var (
+	colonRe = regexp.MustCompile(`\s*:\s*`)
+	// unsafeNameRe cobre o que não vale em nome de arquivo. Barra e contrabarra
+	// entram aqui: sem isso um título com "/" escapa da pasta Filmes (path
+	// traversal) ou some dentro de subpasta no Obsidian.
+	unsafeNameRe = regexp.MustCompile(`[/\\*?"<>|\x00-\x1f]`)
+)
+
+// maxNoteNameLen deixa espaço para " (2020).md" dentro do limite de 255 bytes
+// do nome de arquivo.
+const maxNoteNameLen = 180
+
+// safeNoteName transforma o título em nome de arquivo. Mantém acento e o
+// formato "Nome (Ano)", e normaliza o resto (espaços, caracteres proibidos,
+// tamanho) para o nome continuar legível no Obsidian.
+func safeNoteName(title string) string {
+	name := colonRe.ReplaceAllString(title, " - ")
+	name = unsafeNameRe.ReplaceAllString(name, " - ")
+	name = strings.Join(strings.Fields(name), " ")
+	// Sem pontos/traços sobrando nas pontas: nome oculto, "..", ou nome vazio.
+	name = strings.Trim(name, " .-")
+	name = truncateBytes(name, maxNoteNameLen)
+	if name == "" {
+		return "Sem título"
+	}
+	return name
+}
+
+// truncateBytes corta no limite sem quebrar rune no meio.
+func truncateBytes(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	var b strings.Builder
+	for _, r := range s {
+		size := utf8.RuneLen(r)
+		if b.Len()+size > max {
+			break
+		}
+		b.WriteRune(r)
+	}
+	return strings.TrimRight(b.String(), " ")
+}
 
 // NotePath devolve o caminho relativo da nota dentro do vault.
 func NotePath(m MovieState) string {
-	name := colonRe.ReplaceAllString(m.Title, " - ")
+	name := safeNoteName(m.Title)
 	if m.Year > 0 {
 		name = fmt.Sprintf("%s (%d)", name, m.Year)
 	}
