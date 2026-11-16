@@ -54,7 +54,7 @@
 {{end}}
 
 {{define "foot"}}
-  <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js') }</script>
+  <script src="/static/app.js" defer></script>
 {{end}}
 
 {{define "app-head"}}{{template "head" .}}{{end}}

@@ -8,6 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tiofih/PrAssisti/internal/poster"
 )
 
 type Store struct {
@@ -24,13 +26,13 @@ type scannable interface {
 
 func scanMovie(row scannable) (Movie, error) {
 	var (
-		m                        Movie
-		year, runtime, rating    int
-		poster, overview, status string
-		review                   string
-		spoiler                  bool
+		m                            Movie
+		year, runtime, rating        int
+		posterPath, overview, status string
+		review                       string
+		spoiler                      bool
 	)
-	if err := row.Scan(&m.ID, &m.Title, &year, &runtime, &poster, &overview, &status, &rating, &review, &spoiler, &m.MediaType, &m.Tags); err != nil {
+	if err := row.Scan(&m.ID, &m.Title, &year, &runtime, &posterPath, &overview, &status, &rating, &review, &spoiler, &m.MediaType, &m.Tags); err != nil {
 		return Movie{}, err
 	}
 	m.Year = year
@@ -39,7 +41,9 @@ func scanMovie(row scannable) (Movie, error) {
 	m.Status = status
 	m.Review = review
 	m.Spoiler = spoiler
-	m.Poster = poster
+	// Pôster só existe em /posters/ ou no TMDB: valor estranho vindo do banco
+	// ou do sync vira vazio em vez de <img src> apontando para fora.
+	m.Poster = poster.Normalize(posterPath)
 	m.Overview = overview
 	return m, nil
 }

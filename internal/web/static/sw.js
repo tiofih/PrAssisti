@@ -3,10 +3,10 @@
    O HTML é sempre renderizado no servidor; não fazemos cache de navegação
    porque as listas mudam a cada visita. */
 
-const VERSION = 'prassisti-v2';
+const VERSION = 'prassisti-v3';
 const SHELL = `${VERSION}-shell`;
 const POSTERS = `${VERSION}-posters`;
-const SHELL_FILES = ['/static/app.css', '/icon.svg', '/static/offline.html'];
+const SHELL_FILES = ['/static/app.css', '/static/app.js', '/icon.svg', '/static/offline.html'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

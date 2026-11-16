@@ -1,12 +1,17 @@
 package web
 
 import (
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
+	"html/template"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -326,6 +331,69 @@ func TestMoviesHasRandomButtonWithActiveFilter(t *testing.T) {
 	}
 	if !strings.Contains(body, "Me surpreenda") {
 		t.Fatalf("botão de aleatório sem rótulo i18n:\n%s", body)
+	}
+}
+
+func TestRenderFailureIsClean500(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}})
+	// Template que escreve parte do HTML e explode no meio: o buffer precisa
+	// segurar o parcial e o cliente ver um 500 limpo.
+	srv.tpl = template.Must(template.New("bad").Parse(
+		`{{define "movies"}}<h1>parcial</h1>{{.NaoExiste.Deep}}{{end}}`))
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies", nil))
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	if body := rec.Body.String(); strings.Contains(body, "parcial") {
+		t.Fatalf("resposta vazou o HTML parcial:\n%s", body)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
+		t.Fatalf("Content-Type = %q, want text/plain", ct)
+	}
+}
+
+func TestSecurityHeadersOnEveryResponse(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}})
+
+	for _, path := range []string{"/movies", "/static/app.css", "/login"} {
+		rec := httptest.NewRecorder()
+		srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		h := rec.Header()
+		if h.Get("Content-Security-Policy") == "" {
+			t.Fatalf("%s sem Content-Security-Policy", path)
+		}
+		if h.Get("X-Content-Type-Options") != "nosniff" {
+			t.Fatalf("%s sem nosniff", path)
+		}
+		if h.Get("Referrer-Policy") != "same-origin" {
+			t.Fatalf("%s sem Referrer-Policy", path)
+		}
+		if h.Get("X-Frame-Options") != "DENY" {
+			t.Fatalf("%s sem X-Frame-Options", path)
+		}
+	}
+}
+
+// A CSP não permite script inline: as páginas precisam referenciar arquivos.
+func TestPagesUseOnlyExternalScripts(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{
+		movies:  []catalog.Movie{{ID: 1, Title: "Bacurau", MediaType: catalog.MediaSeries}},
+		seasons: []catalog.Season{{Number: 1, EpisodeCount: 1, Episodes: []catalog.Episode{{Season: 1, Number: 1, Name: "Um"}}}},
+	})
+
+	for _, path := range []string{"/movies", "/queue", "/lists", "/movies/1"} {
+		rec := httptest.NewRecorder()
+		srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		body := rec.Body.String()
+		if strings.Contains(body, "<script>") {
+			t.Fatalf("%s tem <script> inline (bloqueado pela CSP)", path)
+		}
+		if !strings.Contains(body, `<script src="/static/`) {
+			t.Fatalf("%s não referencia os scripts externos", path)
+		}
 	}
 }
 
@@ -893,9 +961,23 @@ func TestQueuePageHasDragHandles(t *testing.T) {
 	if !strings.Contains(body, `data-queue-list`) || !strings.Contains(body, `class="queue__grip" draggable="true"`) {
 		t.Fatalf("fila sem alça de arraste")
 	}
-	if !strings.Contains(body, `/queue/reorder`) {
-		t.Fatalf("fila sem endpoint de reordenação")
+	if !strings.Contains(body, `src="/static/queue.js"`) {
+		t.Fatalf("fila sem script de reordenação")
 	}
+	if js := getStatic(t, srv, "/static/queue.js"); !strings.Contains(js, "/queue/reorder") {
+		t.Fatalf("script da fila sem endpoint de reordenação")
+	}
+}
+
+// getStatic lê um asset embutido pela própria rota, como o browser faria.
+func getStatic(t *testing.T, srv *Server, path string) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%s = %d", path, rec.Code)
+	}
+	return rec.Body.String()
 }
 
 func TestNewPageRendersTMDBResults(t *testing.T) {
@@ -1717,7 +1799,10 @@ func TestMoviesPageHasScrollSentinel(t *testing.T) {
 	if !strings.Contains(body, `data-next="/movies?page=2"`) {
 		t.Fatalf("sentinela ausente ou sem a próxima página:\n%s", body)
 	}
-	if !strings.Contains(body, "IntersectionObserver") {
+	if !strings.Contains(body, `src="/static/movies.js"`) {
+		t.Fatalf("página sem script de rolagem")
+	}
+	if js := getStatic(t, srv, "/static/movies.js"); !strings.Contains(js, "IntersectionObserver") {
 		t.Fatalf("script de rolagem ausente")
 	}
 	// o pager continua na página como fallback sem JS
@@ -2102,5 +2187,178 @@ func TestSeasonFullyWatchedOffersUnmark(t *testing.T) {
 	}
 	if !strings.Contains(body, `name="watched" value="0"`) {
 		t.Fatalf("o form deveria pedir desmarcar")
+	}
+}
+
+func TestPostersRequireAuth(t *testing.T) {
+	srv := newServerWithAuth(t, &fakeCatalog{})
+	srv.posterDir = t.TempDir()
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/posters/qualquer.jpg", nil))
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login" {
+		t.Fatalf("status=%d location=%q, want 303 /login", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestPosterServedWithoutListing(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ok.jpg"), []byte("jpg"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	srv := newServerWithAuth(t, &fakeCatalog{})
+	srv.posterDir = dir
+
+	get := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "tok"})
+		srv.Routes().ServeHTTP(rec, req)
+		return rec
+	}
+
+	rec := get("/posters/ok.jpg")
+	if rec.Code != http.StatusOK || rec.Body.String() != "jpg" {
+		t.Fatalf("pôster = %d %q", rec.Code, rec.Body.String())
+	}
+	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Fatalf("Cache-Control = %q, want immutable", cc)
+	}
+
+	for _, path := range []string{"/posters/", "/posters/sub/", "/posters/sub", "/posters/nada.jpg"} {
+		if code := get(path).Code; code != http.StatusNotFound {
+			t.Fatalf("%s = %d, want 404 (sem listagem)", path, code)
+		}
+	}
+}
+
+// Pôster fora da allowlist nunca chega no <img src>: //host faria o browser
+// pedir a imagem no servidor do atacante.
+func TestPosterURLAllowlist(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{
+		{ID: 1, Title: "Protocolo relativo", Poster: "//evil.tld/x.jpg"},
+		{ID: 2, Title: "Local", Poster: "/posters/ok.jpg"},
+		{ID: 3, Title: "TMDB", Poster: "https://image.tmdb.org/t/p/w500/a.jpg"},
+		{ID: 4, Title: "Legado", Poster: "Projetos/assets/posters/velho.jpg"},
+	}})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies", nil))
+	body := rec.Body.String()
+
+	if strings.Contains(body, "evil.tld") {
+		t.Fatalf("pôster protocol-relative vazou para o HTML:\n%s", body)
+	}
+	for _, want := range []string{`src="/posters/ok.jpg"`, `src="https://image.tmdb.org/t/p/w500/a.jpg"`, `src="/posters/velho.jpg"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("faltou %s no HTML", want)
+		}
+	}
+}
+
+func TestCreateRejectsExternalPoster(t *testing.T) {
+	fake := &fakeCatalog{}
+	srv := newServer(t, fake)
+	form := url.Values{
+		"title":  {"Bacurau"},
+		"poster": {"//evil.tld/x.jpg"},
+		"kind":   {"filmes"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/movies", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+
+	if fake.created.Poster != "" {
+		t.Fatalf("pôster externo foi gravado: %q", fake.created.Poster)
+	}
+}
+
+func TestPosterDetailPageIsSanitized(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{
+		{ID: 9, Title: "Suspeito", Poster: "//evil.tld/x.jpg"},
+	}})
+	// Get devolve o primeiro da lista no fake.
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/9", nil))
+	if strings.Contains(rec.Body.String(), "evil.tld") {
+		t.Fatalf("ficha vazou pôster externo")
+	}
+}
+
+func TestHTMLIsGzippedWhenAccepted(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}})
+
+	req := httptest.NewRequest(http.MethodGet, "/movies", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+
+	if rec.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("Content-Encoding = %q, want gzip", rec.Header().Get("Content-Encoding"))
+	}
+	zr, err := gzip.NewReader(rec.Body)
+	if err != nil {
+		t.Fatalf("corpo não é gzip: %v", err)
+	}
+	body, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatalf("ler gzip: %v", err)
+	}
+	if !strings.Contains(string(body), "<html") || !strings.Contains(string(body), "Bacurau") {
+		t.Fatalf("corpo descomprimido inesperado:\n%s", body)
+	}
+
+	// Sem Accept-Encoding: corpo em claro.
+	plain := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(plain, httptest.NewRequest(http.MethodGet, "/movies", nil))
+	if enc := plain.Header().Get("Content-Encoding"); enc != "" {
+		t.Fatalf("comprimiu sem o cliente pedir: %q", enc)
+	}
+	if !strings.Contains(plain.Body.String(), "<html") {
+		t.Fatal("corpo deveria ser HTML em claro")
+	}
+}
+
+func TestStaticAssetCacheAndETag(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/static/app.css", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	etag := rec.Header().Get("ETag")
+	if etag == "" {
+		t.Fatal("asset sem ETag")
+	}
+	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "max-age") {
+		t.Fatalf("Cache-Control = %q", cc)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/css") {
+		t.Fatalf("Content-Type = %q", ct)
+	}
+
+	// Revalidação: mesmo ETag volta 304 sem corpo.
+	req := httptest.NewRequest(http.MethodGet, "/static/app.css", nil)
+	req.Header.Set("If-None-Match", etag)
+	again := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(again, req)
+	if again.Code != http.StatusNotModified || again.Body.Len() != 0 {
+		t.Fatalf("revalidação = %d com %d bytes", again.Code, again.Body.Len())
+	}
+
+	// Imagem não é comprimida.
+	img := httptest.NewRecorder()
+	ireq := httptest.NewRequest(http.MethodGet, "/static/icon-192.png", nil)
+	ireq.Header.Set("Accept-Encoding", "gzip")
+	srv.Routes().ServeHTTP(img, ireq)
+	if img.Code != http.StatusOK {
+		t.Fatalf("ícone = %d", img.Code)
+	}
+	if enc := img.Header().Get("Content-Encoding"); enc != "" {
+		t.Fatalf("png foi comprimido: %q", enc)
 	}
 }

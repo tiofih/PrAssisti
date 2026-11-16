@@ -100,6 +100,11 @@ func run() error {
 		Addr:              ":" + cfg.Port,
 		Handler:           srv.Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
+		// Cliente lento não segura conexão para sempre; 15s cobre formulário e
+		// sync normal sem transformar upload lento em erro.
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 30 * time.Second,
+		IdleTimeout:  60 * time.Second,
 	}
 
 	errCh := make(chan error, 1)

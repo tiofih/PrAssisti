@@ -1,16 +1,22 @@
 package web
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"embed"
 	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,6 +26,7 @@ import (
 	"github.com/tiofih/PrAssisti/internal/catalog"
 	"github.com/tiofih/PrAssisti/internal/i18n"
 	"github.com/tiofih/PrAssisti/internal/markdown"
+	"github.com/tiofih/PrAssisti/internal/poster"
 	"github.com/tiofih/PrAssisti/internal/tmdb"
 )
 
@@ -85,16 +92,6 @@ var templateFS embed.FS
 
 //go:embed static/*
 var staticFS embed.FS
-
-// staticRoot expõe internal/web/static em /static/. O embed é fixo, então a
-// falha só seria possível no build.
-var staticRoot = func() fs.FS {
-	sub, err := fs.Sub(staticFS, "static")
-	if err != nil {
-		panic(err)
-	}
-	return sub
-}()
 
 // KeySetter é implementado por quem consegue trocar a chave do TMDB em
 // runtime (tmdb.Source).
@@ -200,6 +197,7 @@ type pageData struct {
 	Results      []tmdb.Movie
 	Query        string
 	Error        string
+	Status       int // status HTTP da página (0 = 200); usado em erro de formulário
 	Statuses     []string
 
 	Continue       []catalog.ContinueItem
@@ -278,6 +276,7 @@ func (s *Server) Routes() http.Handler {
 	app.HandleFunc("POST /movies/{id}/seasons/{season}", s.toggleSeason)
 	app.HandleFunc("GET /movies/{id}/episodes/{season}/{number}", s.episodePage)
 	app.HandleFunc("POST /movies/{id}/episodes/{season}/{number}", s.saveEpisode)
+	app.HandleFunc("GET /posters/{name...}", s.poster)
 	app.HandleFunc("POST /movies/{id}/tags", s.addTag)
 	app.HandleFunc("POST /movies/{id}/tags/remove", s.removeTag)
 	app.HandleFunc("GET /stats", s.stats)
@@ -300,20 +299,42 @@ func (s *Server) Routes() http.Handler {
 	root.HandleFunc("POST /login", s.login)
 	root.HandleFunc("POST /logout", s.logout)
 	root.HandleFunc("GET /manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) {
-		s.serveStatic(w, "manifest.webmanifest", "application/manifest+json")
+		s.serveStatic(w, r, "manifest.webmanifest", "application/manifest+json", "public, max-age=3600")
 	})
 	root.HandleFunc("GET /sw.js", func(w http.ResponseWriter, r *http.Request) {
-		s.serveStatic(w, "sw.js", "text/javascript; charset=utf-8")
+		// sw.js não pode ficar em cache: é o canal de atualização do PWA.
+		s.serveStatic(w, r, "sw.js", "text/javascript; charset=utf-8", "no-cache")
 	})
 	root.HandleFunc("GET /icon.svg", func(w http.ResponseWriter, r *http.Request) {
-		s.serveStatic(w, "icon.svg", "image/svg+xml")
+		s.serveStatic(w, r, "icon.svg", "image/svg+xml", "public, max-age=86400")
 	})
-	root.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticRoot))))
-	if s.posterDir != "" {
-		root.Handle("GET /posters/", http.StripPrefix("/posters/", http.FileServer(http.Dir(s.posterDir))))
-	}
+	root.HandleFunc("GET /static/{path...}", s.staticAsset)
 	root.Handle("/", s.requireAuth(app))
-	return s.sameOrigin(root)
+	return s.securityHeaders(s.sameOrigin(root))
+}
+
+// cspHeader é a política de conteúdo. Script só de /static (nada inline):
+// todo JS inline virou arquivo, inclusive confirmações de delete.
+const cspHeader = "default-src 'self'; " +
+	"img-src 'self' data: https://image.tmdb.org; " +
+	// style inline: as barras de progresso usam style="width: N%" com valor
+	// calculado no servidor (nenhuma entrada livre). Trocar por <progress>
+	// não muda a segurança, então 'unsafe-inline' fica só no CSS.
+	"style-src 'self' 'unsafe-inline'; " +
+	"script-src 'self'; " +
+	"frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+// securityHeaders aplica os headers de segurança em toda resposta, inclusive
+// assets e páginas de erro.
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", cspHeader)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("X-Frame-Options", "DENY")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // sameOrigin bloqueia POSTs cross-site (CSRF) quando Origin/Referer não batem.
@@ -356,14 +377,60 @@ func hostOnly(host string) string {
 	return host
 }
 
-func (s *Server) serveStatic(w http.ResponseWriter, name, contentType string) {
-	data, err := staticFS.ReadFile("static/" + name)
-	if err != nil {
-		http.NotFound(w, nil)
+// poster serve um pôster do diretório do vault. Fica atrás do auth: sem
+// sessão não há listagem nem arquivo. A leitura usa os.Root, então nome com
+// "../" não sai do diretório de pôsteres.
+func (s *Server) poster(w http.ResponseWriter, r *http.Request) {
+	if s.posterDir == "" {
+		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", contentType)
-	_, _ = w.Write(data)
+	dir, err := os.OpenRoot(s.posterDir)
+	if err != nil {
+		slog.Error("abrir diretório de pôsteres", "error", err)
+		http.NotFound(w, r)
+		return
+	}
+	defer dir.Close()
+
+	f, err := dir.Open(filepath.FromSlash(r.PathValue("name")))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil || info.IsDir() {
+		// Diretório nunca lista: só arquivo existente sai daqui.
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
+}
+
+func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request, name, contentType, cacheControl string) {
+	data, err := staticFS.ReadFile("static/" + name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	s.writeAsset(w, r, contentType, cacheControl, data)
+}
+
+// staticAsset serve /static/* do embed (css, js, ícones) com ETag e gzip.
+func (s *Server) staticAsset(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("path")
+	if !fs.ValidPath(name) {
+		http.NotFound(w, r)
+		return
+	}
+	contentType := mime.TypeByExtension(filepath.Ext(name))
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	s.serveStatic(w, r, name, contentType, "public, max-age=3600")
 }
 
 func (s *Server) requireAuth(next http.Handler) http.Handler {
@@ -413,7 +480,7 @@ func (s *Server) setLang(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) loginForm(w http.ResponseWriter, r *http.Request) {
 	locale := s.locale(r)
-	s.render(w, "login", pageData{T: s.bundle.Func(locale), Locale: locale, Title: s.bundle.T(locale, "login.title")})
+	s.render(w, r, "login", pageData{T: s.bundle.Func(locale), Locale: locale, Title: s.bundle.T(locale, "login.title")})
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -429,15 +496,13 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	username := r.FormValue("username")
 	key := hostOnly(r.RemoteAddr) + "|" + strings.ToLower(username)
 	if !s.loginLimiter.Allowed(key) {
-		w.WriteHeader(http.StatusTooManyRequests)
-		s.render(w, "login", pageData{T: s.bundle.Func(locale), Locale: locale, Error: s.bundle.T(locale, "err.too_many")})
+		s.render(w, r, "login", pageData{Status: http.StatusTooManyRequests, T: s.bundle.Func(locale), Locale: locale, Error: s.bundle.T(locale, "err.too_many")})
 		return
 	}
 	uid, err := s.auth.Authenticate(r.Context(), username, r.FormValue("password"))
 	if err != nil {
 		s.loginLimiter.Fail(key)
-		w.WriteHeader(http.StatusUnauthorized)
-		s.render(w, "login", pageData{T: s.bundle.Func(locale), Locale: locale, Error: s.bundle.T(locale, "err.invalid_credentials")})
+		s.render(w, r, "login", pageData{Status: http.StatusUnauthorized, T: s.bundle.Func(locale), Locale: locale, Error: s.bundle.T(locale, "err.invalid_credentials")})
 		return
 	}
 	s.loginLimiter.Reset(key)
@@ -571,10 +636,10 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 	}
 	// Fragmento: só os cards, para a rolagem infinita anexar sem recarregar.
 	if r.URL.Query().Get("fragment") == "1" {
-		s.render(w, "movie-cards", data)
+		s.render(w, r, "movie-cards", data)
 		return
 	}
-	s.render(w, "movies", data)
+	s.render(w, r, "movies", data)
 }
 
 // randomMovie sorteia uma obra da biblioteca respeitando o filtro ativo e
@@ -696,7 +761,7 @@ func (s *Server) newMovieForm(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	flash, _, _, _ := s.flashFromQuery(locale, r)
-	s.render(w, "new", pageData{
+	s.render(w, r, "new", pageData{
 		T:          s.bundle.Func(locale),
 		Locale:     locale,
 		UserID:     s.userIDFor(r),
@@ -768,7 +833,7 @@ func (s *Server) editMovieForm(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, s.bundle.T(locale, "err.load_movie"), http.StatusBadGateway)
 		return
 	}
-	s.render(w, "edit", pageData{
+	s.render(w, r, "edit", pageData{
 		T:      s.bundle.Func(locale),
 		Locale: locale,
 		UserID: s.userIDFor(r),
@@ -857,7 +922,7 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
 	for i := range st.TopRated {
 		st.TopRated[i].Poster = posterURL(st.TopRated[i].Poster)
 	}
-	s.render(w, "stats", pageData{
+	s.render(w, r, "stats", pageData{
 		T:         s.bundle.Func(locale),
 		Locale:    locale,
 		UserID:    s.userIDFor(r),
@@ -896,7 +961,7 @@ func (s *Server) queue(w http.ResponseWriter, r *http.Request) {
 		backup[i].Poster = posterURL(backup[i].Poster)
 	}
 	flash, undo, kind, position := s.flashFromQuery(locale, r)
-	s.render(w, "queue", pageData{
+	s.render(w, r, "queue", pageData{
 		T:         s.bundle.Func(locale),
 		Locale:    locale,
 		UserID:    s.userIDFor(r),
@@ -1138,7 +1203,7 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	flash, undo, kind, position := s.flashFromQuery(locale, r)
-	s.render(w, "movie", pageData{
+	s.render(w, r, "movie", pageData{
 		T:            s.bundle.Func(locale),
 		Locale:       locale,
 		UserID:       s.userIDFor(r),
@@ -1196,7 +1261,7 @@ func (s *Server) previewMovie(w http.ResponseWriter, r *http.Request) {
 	movie, err := s.search.Get(r.Context(), tmdbID)
 	if err != nil {
 		slog.Error("tmdb preview", "error", err)
-		s.render(w, "preview", pageData{
+		s.render(w, r, "preview", pageData{
 			T:      s.bundle.Func(locale),
 			Locale: locale,
 			UserID: s.userIDFor(r),
@@ -1228,7 +1293,7 @@ func (s *Server) previewMovie(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	s.render(w, "preview", pageData{
+	s.render(w, r, "preview", pageData{
 		T:       s.bundle.Func(locale),
 		Locale:  locale,
 		UserID:  s.userIDFor(r),
@@ -1248,7 +1313,7 @@ func (s *Server) lists(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	flash, _, _, _ := s.flashFromQuery(locale, r)
-	s.render(w, "lists", pageData{
+	s.render(w, r, "lists", pageData{
 		T:      s.bundle.Func(locale),
 		Locale: locale,
 		UserID: s.userIDFor(r),
@@ -1300,7 +1365,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	for i := range list.Items {
 		list.Items[i].Poster = posterURL(list.Items[i].Poster)
 	}
-	s.render(w, "list", pageData{
+	s.render(w, r, "list", pageData{
 		T:      s.bundle.Func(locale),
 		Locale: locale,
 		UserID: s.userIDFor(r),
@@ -1426,7 +1491,7 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	s.render(w, "settings", data)
+	s.render(w, r, "settings", data)
 }
 
 // changePassword troca a senha do próprio usuário.
@@ -1574,8 +1639,8 @@ func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (s *Server) renderSettingsError(w http.ResponseWriter, r *http.Request, locale, msg string) {
-	w.WriteHeader(http.StatusUnprocessableEntity)
-	s.render(w, "settings", pageData{
+	s.render(w, r, "settings", pageData{
+		Status:      http.StatusUnprocessableEntity,
 		T:           s.bundle.Func(locale),
 		Locale:      locale,
 		UserID:      s.userIDFor(r),
@@ -1627,7 +1692,7 @@ func (s *Server) episodePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Review = template.HTML(markdown.RenderHTML(data.Episode.Review)) //nolint:gosec // sanitizado pelo goldmark
-	s.render(w, "episode", data)
+	s.render(w, r, "episode", data)
 }
 
 // saveEpisode grava nota/resenha do episódio.
@@ -1650,8 +1715,8 @@ func (s *Server) saveEpisode(w http.ResponseWriter, r *http.Request) {
 			msg = s.bundle.T(locale, "val.rating")
 		}
 		data.Error = msg
-		w.WriteHeader(http.StatusUnprocessableEntity)
-		s.render(w, "episode", data)
+		data.Status = http.StatusUnprocessableEntity
+		s.render(w, r, "episode", data)
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/movies/%d/episodes/%d/%d?flash=saved",
@@ -1876,20 +1941,11 @@ func (s *Server) removeTag(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, fmt.Sprintf("/movies/%d", id), http.StatusSeeOther)
 }
 
-// posterURL converte o caminho do vault para a rota /posters quando necessário.
+// posterURL converte o caminho do vault para a rota /posters. Valor fora da
+// allowlist (//host, javascript:, outro domínio) vira vazio: <img src> não
+// pode virar request para fora da app.
 func posterURL(p string) string {
-	p = strings.TrimSpace(p)
-	if p == "" {
-		return ""
-	}
-	if strings.HasPrefix(p, "http://") || strings.HasPrefix(p, "https://") || strings.HasPrefix(p, "/") {
-		return p
-	}
-	const prefix = "Projetos/assets/posters/"
-	if strings.HasPrefix(p, prefix) {
-		return "/posters/" + strings.TrimPrefix(p, prefix)
-	}
-	return p
+	return poster.Normalize(p)
 }
 
 func (s *Server) inputFromForm(r *http.Request) catalog.MovieInput {
@@ -1900,9 +1956,18 @@ func (s *Server) inputFromForm(r *http.Request) catalog.MovieInput {
 		Year:     year,
 		Runtime:  runtime,
 		Overview: r.FormValue("overview"),
-		Poster:   r.FormValue("poster"),
-		Kind:     r.FormValue("kind"),
+		// Poster digitado à mão passa pela allowlist: fora de /posters/ ou do
+		// TMDB vira vazio em vez de virar <img src> para outro host.
+		Poster: posterInput(r.FormValue("poster")),
+		Kind:   r.FormValue("kind"),
 	}
+}
+
+func posterInput(raw string) string {
+	if !poster.Valid(raw) {
+		return ""
+	}
+	return strings.TrimSpace(raw)
 }
 
 func inputFromTMDB(m tmdb.Movie) catalog.MovieInput {
@@ -1939,12 +2004,12 @@ func inputFromTMDB(m tmdb.Movie) catalog.MovieInput {
 }
 
 func (s *Server) renderFormError(w http.ResponseWriter, r *http.Request, name, locale string, form catalog.MovieInput, msg string) {
-	w.WriteHeader(http.StatusUnprocessableEntity)
 	title := "nav.new"
 	if name == "edit" {
 		title = "form.edit"
 	}
-	s.render(w, name, pageData{
+	s.render(w, r, name, pageData{
+		Status: http.StatusUnprocessableEntity,
 		T:      s.bundle.Func(locale),
 		Locale: locale,
 		UserID: s.userIDFor(r),
@@ -1955,12 +2020,71 @@ func (s *Server) renderFormError(w http.ResponseWriter, r *http.Request, name, l
 	})
 }
 
-func (s *Server) render(w http.ResponseWriter, name string, data pageData) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := s.tpl.ExecuteTemplate(w, name, data); err != nil {
+// render executa o template num buffer e só então escreve. Sem o buffer, um
+// erro no meio da execução já teria mandado 200 + HTML parcial, e o http.Error
+// de depois não conseguiria mais mudar o status.
+func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, data pageData) {
+	var buf bytes.Buffer
+	if err := s.tpl.ExecuteTemplate(&buf, name, data); err != nil {
 		slog.Error("render template", "template", name, "error", err)
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		http.Error(w, s.bundle.T(s.defaultLocale, "err.template"), http.StatusInternalServerError)
+		return
 	}
+	status := data.Status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	if status != http.StatusOK {
+		// Página de erro é pequena: status explícito e sem compressão.
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(status)
+		_, _ = w.Write(buf.Bytes())
+		return
+	}
+	s.writeAsset(w, r, "text/html; charset=utf-8", "no-cache", buf.Bytes())
+}
+
+// acceptsGzip checa o Accept-Encoding do cliente. q=0 ("gzip;q=0") é raro o
+// bastante para não justificar um parser completo.
+func acceptsGzip(r *http.Request) bool {
+	return r != nil && strings.Contains(strings.ToLower(r.Header.Get("Accept-Encoding")), "gzip")
+}
+
+// compressible diz se vale comprimir o tipo. Imagem/fonte já vem comprimida.
+func compressible(contentType string) bool {
+	ct := strings.ToLower(contentType)
+	return strings.HasPrefix(ct, "text/") ||
+		strings.HasPrefix(ct, "application/json") ||
+		strings.HasPrefix(ct, "application/manifest+json") ||
+		strings.HasPrefix(ct, "image/svg+xml")
+}
+
+// writeAsset escreve um asset com ETag e cache: a segunda visita vira 304 (ou
+// nem sai do disco do browser, dentro do max-age).
+func (s *Server) writeAsset(w http.ResponseWriter, r *http.Request, contentType, cacheControl string, data []byte) {
+	h := w.Header()
+	h.Set("Content-Type", contentType)
+	h.Set("Cache-Control", cacheControl)
+	etag := fmt.Sprintf(`"%x"`, sha256.Sum256(data))
+	h.Set("ETag", etag)
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	if !compressible(contentType) {
+		_, _ = w.Write(data)
+		return
+	}
+	h.Set("Vary", "Accept-Encoding")
+	if !acceptsGzip(r) {
+		_, _ = w.Write(data)
+		return
+	}
+	h.Set("Content-Encoding", "gzip")
+	gz := gzip.NewWriter(w)
+	_, _ = gz.Write(data)
+	_ = gz.Close()
 }
 
 // locale resolve ?lang= → cookie → Accept-Language (por q-value) → padrão.
