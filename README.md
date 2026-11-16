@@ -267,3 +267,8 @@ Regra 3-way por hash (arquivo × banco × base sincronizada):
 2. Parser/importador do vault + plano de sync (hash/etag, conflito)
 3. Auth multiusuário e fila (atual/backup)
 4. Scrobble (fase 4) e integrações Radarr/Seerr
+
+## Decisões de arquitetura
+
+ADRs em [`contributing/decisions/`](contributing/decisions/README.md) — Contexto,
+Decisão e Alternativas. Merge do PR do ADR aceita a decisão.
