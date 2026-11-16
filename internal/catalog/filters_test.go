@@ -85,11 +85,42 @@ func TestStatusFilter(t *testing.T) {
 	}
 
 	query, args := Filter{Status: "watched", Limit: 10}.ListQuery("pt-BR", 1)
-	if !strings.Contains(query, "COALESCE(um.status, '') = $3") {
-		t.Fatalf("query sem condição de status:\n%s", query)
+	if !strings.Contains(query, "("+StatusExpr+") = $3") {
+		t.Fatalf("query sem condição de status derivado:\n%s", query)
 	}
 	if args[2] != "watched" {
 		t.Fatalf("arg do status = %v, want watched", args[2])
+	}
+}
+
+// TestDefaultOrderPutsWatchedLast: sem sort escolhido, o que falta ver vem
+// primeiro e os assistidos descem para o fim, preservando a ordem entre eles.
+func TestDefaultOrderPutsWatchedLast(t *testing.T) {
+	query, _ := Filter{}.ListQuery("pt-BR", 1)
+	if !strings.Contains(query, "ORDER BY (("+StatusExpr+") = 'watched') ASC, m.created_at DESC") {
+		t.Fatalf("ordem padrão deveria jogar assistidos no fim:\n%s", query)
+	}
+
+	// sort explícito manda: nada de reordenar por status.
+	query, _ = Filter{Sort: "title"}.ListQuery("pt-BR", 1)
+	if !strings.Contains(query, "ORDER BY COALESCE(mt.title, m.original_title) ASC") {
+		t.Fatalf("sort=title deveria ser respeitado:\n%s", query)
+	}
+	if strings.Contains(query, "'watched') ASC") {
+		t.Fatalf("sort explícito não pode aplicar a regra de assistidos:\n%s", query)
+	}
+}
+
+func TestRandomQuerySortsByRandom(t *testing.T) {
+	query, args := Filter{Sort: "random", Genre: "Drama", Limit: 1}.ListQuery("pt-BR", 1)
+	if !strings.Contains(query, "ORDER BY random()") {
+		t.Fatalf("sorteio deveria ordenar por random():\n%s", query)
+	}
+	if !strings.Contains(query, "unaccent(g.name) ILIKE unaccent($3)") {
+		t.Fatalf("sorteio deveria respeitar o filtro ativo:\n%s", query)
+	}
+	if len(args) != 5 {
+		t.Fatalf("len(args) = %d, want 5", len(args))
 	}
 }
 

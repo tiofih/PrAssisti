@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/tiofih/PrAssisti/internal/db"
 )
 
 var (
@@ -135,12 +137,18 @@ const (
 	MaxLimit     = 100
 )
 
+// StatusExpr é o status efetivo da obra na visão do usuário (ver db.StatusExpr).
+const StatusExpr = db.StatusExpr
+
 var sortSQL = map[string]string{
-	"added":   "m.created_at DESC",
+	// assistidos por último: a lista padrão é "o que falta ver primeiro".
+	"added":   "((" + StatusExpr + ") = 'watched') ASC, m.created_at DESC, m.id DESC",
 	"title":   "COALESCE(mt.title, m.original_title) ASC",
 	"year":    "m.release_year DESC NULLS LAST",
 	"runtime": "m.runtime ASC NULLS LAST",
 	"rating":  "um.rating DESC NULLS LAST",
+	// random alimenta o "me surpreenda": sorteio dentro do filtro ativo.
+	"random": "random()",
 }
 
 // ActiveCount devolve quantos filtros (fora paginação e ordenação) estão em
@@ -213,7 +221,7 @@ const movieColumns = `
        COALESCE(m.runtime, 0) AS runtime,
        COALESCE(m.poster_path, '') AS poster_path,
        COALESCE(m.overview_pt, m.overview_en, '') AS overview,
-       COALESCE(um.status, '') AS status,
+       (` + StatusExpr + `) AS status,
        COALESCE(um.rating, 0) AS rating,
        COALESCE(um.review, '') AS review,
        COALESCE(um.review_spoiler, false) AS review_spoiler,
@@ -242,7 +250,7 @@ func (f Filter) ListQuery(locale string, userID int64) (string, []any) {
 		add("%"+f.Genre+"%", "EXISTS (SELECT 1 FROM movie_genres mg JOIN genres g ON g.id = mg.genre_id WHERE mg.movie_id = m.id AND unaccent(g.name) ILIKE unaccent($%d))")
 	}
 	if f.Status != "" {
-		add(f.Status, "COALESCE(um.status, '') = $%d")
+		add(f.Status, "("+StatusExpr+") = $%d")
 	}
 	if f.YearFrom > 0 {
 		add(f.YearFrom, "m.release_year >= $%d")

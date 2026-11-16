@@ -66,6 +66,21 @@ func (s *Store) List(ctx context.Context, locale string, userID int64, f Filter)
 	return movies, nil
 }
 
+// Random devolve uma obra sorteada entre as que casam com o filtro. É o "não
+// sei o que assistir": sorteio puro, mas nunca fora do filtro ativo.
+func (s *Store) Random(ctx context.Context, locale string, userID int64, f Filter) (Movie, error) {
+	f.Limit, f.Offset, f.Sort = 1, 0, "random"
+	query, args := f.ListQuery(locale, userID)
+	m, err := scanMovie(s.pool.QueryRow(ctx, query, args...))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Movie{}, ErrNotFound
+	}
+	if err != nil {
+		return Movie{}, fmt.Errorf("random movie: %w", err)
+	}
+	return m, nil
+}
+
 // Genres lista os gêneros cadastrados, em ordem alfabética. Alimenta o
 // autocomplete do filtro de gênero.
 func (s *Store) Genres(ctx context.Context) ([]string, error) {

@@ -345,6 +345,23 @@ func TestSeriesNoteRoundTrip(t *testing.T) {
 		t.Fatalf("marcação da nota não chegou ao banco")
 	}
 
+	// série com todos os episódios vistos conta como assistida no vault, mesmo
+	// sem o usuário ter mexido no status da obra.
+	state, err = repo.GetByPath(ctx, "Filmes/A Casa do Dragão (2022).md", userID)
+	if err != nil {
+		t.Fatalf("GetByPath: %v", err)
+	}
+	if !state.Assisted {
+		t.Fatalf("série completa deveria sair como assistida")
+	}
+	data, err = vaultRender(*state)
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	if !strings.Contains(string(data), "assistido: true") {
+		t.Fatalf("nota sem assistido: true:\n%s", data)
+	}
+
 	// nota parcial não pode zerar progresso
 	partial := strings.SplitAfter(string(data), "- [x] T1E1 — Herdeiros")[0]
 	pf, err := ParseNote("Filmes/A Casa do Dragão (2022).md", []byte(partial))

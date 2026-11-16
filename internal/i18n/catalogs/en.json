@@ -709,5 +709,8 @@
   },
   "series.season_unwatch": {
     "other": "Unmark season"
+  },
+  "movies.random": {
+    "other": "Surprise me"
   }
 }
