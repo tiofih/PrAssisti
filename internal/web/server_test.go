@@ -518,11 +518,16 @@ type fakeAuthWithPassword struct {
 
 func newServerWithAuth(t *testing.T, cat Catalog) *Server {
 	t.Helper()
+	return newServerWithAuthOpts(t, cat, false)
+}
+
+func newServerWithAuthOpts(t *testing.T, cat Catalog, cookieSecure bool) *Server {
+	t.Helper()
 	bundle, err := i18n.New("pt-BR")
 	if err != nil {
 		t.Fatalf("i18n.New() error = %v", err)
 	}
-	srv, err := New(cat, nil, fakeSettings{}, bundle, "pt-BR", 1, "", fakeAuth{}, false)
+	srv, err := New(cat, nil, fakeSettings{}, bundle, "pt-BR", 1, "", fakeAuth{}, cookieSecure)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -551,6 +556,52 @@ func TestLoginSetsCookie(t *testing.T) {
 	}
 	if !strings.Contains(rec.Header().Get("Set-Cookie"), "prassisti_session=tok") {
 		t.Fatalf("cookie: %q", rec.Header().Get("Set-Cookie"))
+	}
+}
+
+// O cookie de sessão é o que carrega 30 dias de login: fora do TLS ele não
+// pode ser usado por JS nem viajar em request cross-site.
+func TestLoginCookieIsHardened(t *testing.T) {
+	srv := newServerWithAuth(t, &fakeCatalog{})
+	form := url.Values{"username": {"user"}, "password": {"pass"}}
+	req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+
+	cookies := rec.Result().Cookies()
+	if len(cookies) == 0 {
+		t.Fatal("login sem Set-Cookie")
+	}
+	c := cookies[0]
+	if c.Name != sessionCookie || c.Value == "" {
+		t.Fatalf("cookie = %+v", c)
+	}
+	if !c.HttpOnly {
+		t.Fatalf("cookie de sessão sem HttpOnly")
+	}
+	if c.SameSite != http.SameSiteLaxMode {
+		t.Fatalf("SameSite = %v, want Lax", c.SameSite)
+	}
+	if c.Secure {
+		t.Fatalf("Secure ligado sem COOKIE_SECURE: não funciona em http://localhost")
+	}
+}
+
+func TestLoginCookieSecureBehindTLS(t *testing.T) {
+	srv := newServerWithAuthOpts(t, &fakeCatalog{}, true)
+	form := url.Values{"username": {"user"}, "password": {"pass"}}
+	req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+
+	cookies := rec.Result().Cookies()
+	if len(cookies) == 0 {
+		t.Fatal("login sem Set-Cookie")
+	}
+	if c := cookies[0]; !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode {
+		t.Fatalf("cookie atrás de TLS = %+v, want Secure+HttpOnly+Lax", c)
 	}
 }
 

@@ -19,15 +19,42 @@ formato de dados e sync bidirecional com o vault Obsidian.
 
 ```bash
 cp .env.example .env
-docker compose up -d          # db + app (8080) + sync (watcher)
+docker compose up -d          # caddy (80/443) + app (127.0.0.1:8080) + db + sync
 # ou só o banco e o server local:
 docker compose up -d db
 go run ./cmd/server
 ```
 
+No compose completo a app fica atrás do Caddy em `https://localhost` (ou no
+`DOMAIN` configurado); `http://localhost:8080` só responde da própria máquina.
+
 O serviço `sync` roda `vaultsync --watch --index` com o vault em `${VAULT_PATH}`
 (padrão `/opt/data/sync/Filmes`). Pôsteres são servidos em `/posters/` a partir
 de `POSTER_DIR` (no compose, o diretório do vault montado como read-only).
+
+## HTTPS (produção)
+
+O serviço `caddy` do compose emite e renova o certificado (Let's Encrypt) e
+redireciona `http://` para `https://`. A app escuta só em
+`127.0.0.1:${APP_PORT}`, então não responde direto da internet nem por IP.
+
+```bash
+# .env no VPS
+DOMAIN=prassisti.seudominio.com
+COOKIE_SECURE=1
+```
+
+1. DNS `A`/`AAAA` do domínio apontando para o VPS.
+2. Portas 80 e 443 liberadas no firewall (a 80 só serve ao desafio do
+   certificado e ao redirect).
+3. `docker compose up -d --build`.
+
+Sem `DOMAIN` o Caddy cai em `localhost` com CA interna (certificado
+self-signed): serve para testar o compose na máquina, não para produção.
+
+HSTS fica desligado de propósito. Depois de algumas semanas com certificado
+renovando sem erro, descomente o `header Strict-Transport-Security` no
+`Caddyfile` — o navegador memoriza o HSTS, então é um passo consciente.
 
 ## Configuração em runtime
 
@@ -39,15 +66,16 @@ banco ainda não tem chave, o valor do ambiente é copiado para lá. Depois diss
 quem manda é o banco — trocar a chave pela tela não exige redeploy. O mesmo vale
 para o `ADMIN_USER`, que é promovido a admin a cada start.
 
-## Deploy (VPS, IP + porta)
+## Deploy (VPS)
 
 ```bash
-cp .env.example .env   # APP_PORT, ADMIN_PASSWORD...
+cp .env.example .env   # DOMAIN, ADMIN_PASSWORD...
 docker compose up -d --build
 ```
 
-App em `http://<ip>:${APP_PORT}` (padrão 8090 neste VPS); Postgres publicado
-apenas em `127.0.0.1`. O serviço `sync` roda o watcher do vault.
+App em `https://${DOMAIN}`, atrás do Caddy. `app` publica apenas em
+`127.0.0.1:${APP_PORT}` e `db` apenas em `127.0.0.1:5432`; o serviço `sync`
+roda o watcher do vault.
 
 O serviço `app` roda como **uid 10000** (dono do vault) para ler
 `Projetos/assets/posters` (diretório `770 10000:10000`); sem isso o
