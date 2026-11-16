@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -20,6 +21,10 @@ var (
 )
 
 const SessionDuration = 30 * 24 * time.Hour
+
+// bcryptCost é o custo do hash de senha. Hashes antigos (custo 10) continuam
+// válidos e são regravados no próximo login (ver Authenticate).
+const bcryptCost = 12
 
 type Store struct {
 	pool *pgxpool.Pool
@@ -43,7 +48,7 @@ func (s *Store) EnsureUser(ctx context.Context, username, password string, admin
 		if password == "" {
 			return 0, errors.New("senha obrigatória para criar usuário")
 		}
-		h, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+		h, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
 		if err != nil {
 			return 0, err
 		}
@@ -63,7 +68,7 @@ INSERT INTO users (username, password_hash, is_admin) VALUES ($1, $2, $3) RETURN
 		if password == "" {
 			return id, nil
 		}
-		h, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+		h, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
 		if err != nil {
 			return 0, err
 		}
@@ -89,6 +94,13 @@ func (s *Store) Authenticate(ctx context.Context, username, password string) (in
 	if bcrypt.CompareHashAndPassword([]byte(*hash), []byte(password)) != nil {
 		return 0, ErrInvalidCredentials
 	}
+	// Hash de custo antigo é regravado agora que a senha está em mãos, sem
+	// derrubar ninguém no login.
+	if cost, err := bcrypt.Cost([]byte(*hash)); err == nil && cost < bcryptCost {
+		if h, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost); err == nil {
+			_, _ = s.pool.Exec(ctx, `UPDATE users SET password_hash = $2 WHERE id = $1`, id, string(h))
+		}
+	}
 	return id, nil
 }
 
@@ -99,17 +111,25 @@ func (s *Store) CreateSession(ctx context.Context, userID int64) (string, error)
 	}
 	token := hex.EncodeToString(buf)
 	_, _ = s.pool.Exec(ctx, `DELETE FROM sessions WHERE expires_at <= now()`)
+	// A tabela guarda o hash: vazamento do banco não vira sessão válida.
 	_, err := s.pool.Exec(ctx, `INSERT INTO sessions (token, user_id, expires_at) VALUES ($1, $2, now() + $3)`,
-		token, userID, SessionDuration)
+		hashToken(token), userID, SessionDuration)
 	if err != nil {
 		return "", fmt.Errorf("create session: %w", err)
 	}
 	return token, nil
 }
 
+// hashToken é o que fica no banco: SHA-256 basta porque o token já são 32
+// bytes aleatórios (não é senha de baixa entropia).
+func hashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
 func (s *Store) UserForSession(ctx context.Context, token string) (int64, error) {
 	var userID int64
-	err := s.pool.QueryRow(ctx, `SELECT user_id FROM sessions WHERE token = $1 AND expires_at > now()`, token).Scan(&userID)
+	err := s.pool.QueryRow(ctx, `SELECT user_id FROM sessions WHERE token = $1 AND expires_at > now()`, hashToken(token)).Scan(&userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrInvalidSession
 	}
@@ -120,8 +140,17 @@ func (s *Store) UserForSession(ctx context.Context, token string) (int64, error)
 }
 
 func (s *Store) DeleteSession(ctx context.Context, token string) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE token = $1`, token)
+	_, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE token = $1`, hashToken(token))
 	return err
+}
+
+// DeleteUserSessions derruba todas as sessões do usuário: troca de senha,
+// reset administrativo e "sair de todos os dispositivos".
+func (s *Store) DeleteUserSessions(ctx context.Context, userID int64) error {
+	if _, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID); err != nil {
+		return fmt.Errorf("delete user sessions: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) HasPassword(ctx context.Context, username string) (bool, error) {
@@ -182,12 +211,26 @@ func (s *Store) ChangePassword(ctx context.Context, userID int64, current, next 
 	if bcrypt.CompareHashAndPassword([]byte(*hash), []byte(current)) != nil {
 		return ErrInvalidCredentials
 	}
-	newHash, err := bcrypt.GenerateFromPassword([]byte(next), bcrypt.DefaultCost)
+	newHash, err := bcrypt.GenerateFromPassword([]byte(next), bcryptCost)
 	if err != nil {
 		return err
 	}
-	if _, err := s.pool.Exec(ctx, `UPDATE users SET password_hash = $2 WHERE id = $1`, userID, string(newHash)); err != nil {
+
+	// Senha nova invalida o que estava logado com a antiga: token roubado não
+	// sobrevive à troca. Quem trocou recebe uma sessão nova do handler.
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `UPDATE users SET password_hash = $2 WHERE id = $1`, userID, string(newHash)); err != nil {
 		return fmt.Errorf("update password: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID); err != nil {
+		return fmt.Errorf("revoke sessions: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit: %w", err)
 	}
 	return nil
 }
@@ -240,7 +283,7 @@ func (s *Store) CreateUser(ctx context.Context, username, password string, admin
 		return ErrWeakPassword
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
 	if err != nil {
 		return err
 	}
@@ -275,12 +318,16 @@ func (s *Store) SetPassword(ctx context.Context, userID int64, next string) erro
 	if len(next) < MinPasswordLength {
 		return ErrWeakPassword
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(next), bcrypt.DefaultCost)
+	hash, err := bcrypt.GenerateFromPassword([]byte(next), bcryptCost)
 	if err != nil {
 		return err
 	}
 	if _, err := s.pool.Exec(ctx, `UPDATE users SET password_hash = $2 WHERE id = $1`, userID, string(hash)); err != nil {
 		return fmt.Errorf("set password: %w", err)
+	}
+	// Reset administrativo derruba o que estava logado com a senha antiga.
+	if err := s.DeleteUserSessions(ctx, userID); err != nil {
+		return err
 	}
 	return nil
 }

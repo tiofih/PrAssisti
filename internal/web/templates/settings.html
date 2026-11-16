@@ -111,6 +111,16 @@
       </div>
     </form>
   </section>
+
+  <section class="panel" aria-labelledby="sessions-title">
+    <h2 id="sessions-title">{{call .T "settings.sessions"}}</h2>
+    <p class="field__hint">{{call .T "settings.sessions_hint"}}</p>
+    <form method="post" action="/settings/sessions">
+      <div class="form-actions">
+        <button type="submit" class="danger">{{call .T "settings.sessions_logout"}}</button>
+      </div>
+    </form>
+  </section>
 </main>
 {{template "foot" .}}
 </body>
