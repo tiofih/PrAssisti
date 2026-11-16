@@ -150,3 +150,47 @@ assistido: false
 		t.Fatalf("tipo deveria vir do índice (natal): %+v", films)
 	}
 }
+
+// O vault é um diretório do operador: um symlink plantado apontando para fora
+// não pode virar leitura do host.
+func TestLoadRejectsSymlinkOutsideVault(t *testing.T) {
+	root := t.TempDir()
+	notes := filepath.Join(root, "Filmes")
+	if err := os.MkdirAll(notes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "segredo.md")
+	if err := os.WriteFile(outside, []byte(noteA), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(notes, "segredo.md")); err != nil {
+		t.Skipf("sem suporte a symlink: %v", err)
+	}
+
+	if _, err := Load(root); err == nil {
+		t.Fatal("Load deveria recusar nota que aponta para fora do vault")
+	}
+}
+
+// Symlink relativo dentro do vault continua funcionando.
+func TestLoadAcceptsSymlinkInsideVault(t *testing.T) {
+	root := t.TempDir()
+	notes := filepath.Join(root, "Filmes")
+	if err := os.MkdirAll(notes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(notes, "original.md"), []byte(noteB), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("original.md", filepath.Join(notes, "atalho.md")); err != nil {
+		t.Skipf("sem suporte a symlink: %v", err)
+	}
+
+	films, err := Load(root)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(films) != 2 {
+		t.Fatalf("films = %d, want 2 (original + atalho)", len(films))
+	}
+}

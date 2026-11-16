@@ -57,8 +57,8 @@ O serviço `app` roda como **uid 10000** (dono do vault) para ler
 
 Pipeline em `.github/workflows/ci-cd.yml`:
 
-- **PR e push**: `gofmt`, `go vet`, testes unitários e de integração (Postgres 16 como service) e `golangci-lint`.
-- **push na main** (após test+lint): SSH na VPS e executa `/usr/local/bin/prassisti-deploy`,
+- **PR e push**: `gofmt`, `go vet`, testes unitários e de integração (Postgres 16 como service), `golangci-lint`, `govulncheck` (CVE alcançável) e `gosec` (HIGH+).
+- **push na main** (após test+lint+security): SSH na VPS e executa `/usr/local/bin/prassisti-deploy`,
   que faz `git reset --hard origin/main`, `docker compose up -d --build` e healthcheck em `/login`.
 
 Secrets do repositório (Settings → Secrets and variables → Actions):

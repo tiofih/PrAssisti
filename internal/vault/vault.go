@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -46,8 +47,16 @@ func Load(root string) ([]Film, error) {
 	notesDir := filepath.Join(root, "Filmes")
 	var films []Film
 
+	// Leitura escopada à raiz do vault: symlink que aponta para fora é
+	// recusado pelo os.Root em vez de virar leitura arbitrária do host.
+	rootFS, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer rootFS.Close()
+
 	sectionByTitle := map[string]string{}
-	if data, err := os.ReadFile(filepath.Join(root, "Filmes.md")); err == nil {
+	if data, err := readInRoot(rootFS, "Filmes.md"); err == nil {
 		for _, e := range ParseIndex(data) {
 			if e.Section != "" {
 				sectionByTitle[normKey(e.Title)] = e.Section
@@ -55,7 +64,7 @@ func Load(root string) ([]Film, error) {
 		}
 	}
 
-	err := filepath.WalkDir(notesDir, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(notesDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -66,11 +75,11 @@ func Load(root string) ([]Film, error) {
 		if filepath.Ext(name) != ".md" || strings.HasPrefix(name, ".") || strings.Contains(name, "sync-conflict") {
 			return nil
 		}
-		data, err := os.ReadFile(path)
+		rel, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
 		}
-		rel, err := filepath.Rel(root, path)
+		data, err := readInRoot(rootFS, rel)
 		if err != nil {
 			return err
 		}
@@ -90,6 +99,17 @@ func Load(root string) ([]Film, error) {
 
 	sort.Slice(films, func(i, j int) bool { return films[i].Path < films[j].Path })
 	return films, nil
+}
+
+// readInRoot lê um arquivo relativo à raiz do vault. Symlink que sai da raiz
+// (ou absoluto) volta erro — barra o sync em vez de ler o host.
+func readInRoot(rootFS *os.Root, rel string) ([]byte, error) {
+	f, err := rootFS.Open(rel)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
 }
 
 func ParseNote(rel string, data []byte) (Film, error) {
