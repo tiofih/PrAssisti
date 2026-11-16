@@ -123,8 +123,9 @@ make restore DUMP=.../db-....dump VAULT_TAR=.../vault-....tar.gz
 
 ## Auth
 
-- Bootstrap no primeiro start: `ADMIN_USER` + `ADMIN_PASSWORD`. Se `ADMIN_PASSWORD`
-  ficar vazio, uma senha é gerada e logada uma única vez.
+- Bootstrap no primeiro start: `ADMIN_USER` + `ADMIN_PASSWORD`. Sem `ADMIN_PASSWORD`
+  o boot falha com erro explícito — a senha nunca é gerada nem vai para o log.
+  Depois disso, a troca é em `/settings`.
 - Novos usuários: `go run ./cmd/adduser -user nome -password senha [-admin]`.
 - Sessões ficam no Postgres (cookie `HttpOnly`, 30 dias); `COOKIE_SECURE=1` atrás de HTTPS.
 - Público apenas `/login`, `/posters/` e os assets do PWA; o resto exige sessão.
