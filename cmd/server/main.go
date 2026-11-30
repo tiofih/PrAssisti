@@ -91,7 +91,14 @@ func run() error {
 	}
 	searcher := tmdb.NewSource(apiKey)
 
-	srv, err := web.New(store, searcher, settingsStore, bundle, cfg.DefaultLocale, userID, cfg.PosterDir, authStore, cfg.CookieSecure)
+	// Sem vault, pôster do Obsidian não existe: /posters/ fica desligado e o
+	// app usa só o que estiver no banco/TMDB.
+	posterDir := cfg.PosterDir
+	if !cfg.VaultEnabled {
+		posterDir = ""
+	}
+
+	srv, err := web.New(store, searcher, settingsStore, bundle, cfg.DefaultLocale, userID, posterDir, authStore, cfg.CookieSecure)
 	if err != nil {
 		return err
 	}
