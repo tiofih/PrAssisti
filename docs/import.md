@@ -72,3 +72,27 @@ O import é seguro para rodar de novo:
 - obra nova: criada.
 
 Se você adicionou um filme **manualmente** ou pelo vault **sem `tmdb_id`**, o import pode não reconhecê-lo e criar uma duplicata. Nesse caso, use o **ressync** na edição para vincular o `tmdb_id` antes de importar.
+
+## Duplicados que já existem
+
+O import novo casa por título+ano antes de criar, mas catálogos antigos podem ter duplicatas. O `cmd/dedupe` encontra e funde:
+
+```bash
+# local / com Go instalado
+go run ./cmd/dedupe            # dry-run
+go run ./cmd/dedupe --apply    # funde
+
+# deploy Docker (usa o DATABASE_URL do serviço app)
+docker compose exec app /dedupe
+docker compose exec app /dedupe --apply
+```
+
+Regras da fusão:
+- mantém a linha com **nota no vault** (`file_path`), se existir; senão a que tem `tmdb_id`; senão a mais antiga;
+- copia o `tmdb_id`/metadados que faltam da duplicata;
+- mescla `user_movies` (status mais avançado; nota/resenha não vazias), tags, gêneros, listas, fila e plays;
+- **pula** o grupo se houver duas notas diferentes no vault ou dois `tmdb_id` conflitantes.
+
+Rode o dry-run e confira os grupos antes do `--apply`. Depois de fundir, use o ressync se quiser completar metadados do TMDB.
+
+> Se você usa o vault, mergeie o PR que preserva `nota`/`resenha` no sync antes de rodar o dedupe, para o export não sobrescrever a resenha da nota.
