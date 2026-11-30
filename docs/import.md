@@ -78,11 +78,13 @@ Se você adicionou um filme **manualmente** ou pelo vault **sem `tmdb_id`**, o i
 O import novo casa por título+ano antes de criar, mas catálogos antigos podem ter duplicatas. O `cmd/dedupe` encontra e funde:
 
 ```bash
-# dry-run: lista os grupos, sem alterar nada
-go run ./cmd/dedupe
+# local / com Go instalado
+go run ./cmd/dedupe            # dry-run
+go run ./cmd/dedupe --apply    # funde
 
-# funde
-go run ./cmd/dedupe --apply
+# deploy Docker (usa o DATABASE_URL do serviço app)
+docker compose exec app /dedupe
+docker compose exec app /dedupe --apply
 ```
 
 Regras da fusão:

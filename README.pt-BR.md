@@ -89,7 +89,7 @@ go run ./cmd/import --file ViewingActivity.csv            # dry-run
 go run ./cmd/import --file ViewingActivity.csv --apply    # grava
 ```
 
-Filmes são casados por título e ano, com fallback sem acento. Séries são criadas com temporadas e episódios, e o episódio assistido é marcado quando dá para identificar. Títulos existentes são pulados, nunca sobrescritos. Duplicados antigos podem ser fundidos com `go run ./cmd/dedupe` (dry-run) e `--apply`.
+Filmes são casados por título e ano, com fallback sem acento. Séries são criadas com temporadas e episódios, e o episódio assistido é marcado quando dá para identificar. Títulos existentes são pulados, nunca sobrescritos. Duplicados antigos podem ser fundidos com `go run ./cmd/dedupe` (ou `docker compose exec app /dedupe` no deploy Docker), depois `--apply`.
 
 [Guia completo de importação →](docs/import.md)
 
