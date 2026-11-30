@@ -434,3 +434,117 @@ func TestUpsertRejectsExternalPoster(t *testing.T) {
 		t.Fatalf("caminho do vault foi reescrito: %q", state.Poster)
 	}
 }
+
+func TestUpsertFromFilmImportsReviewWhenDBEmpty(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, sync_files RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+
+	repo := NewRepository(pool)
+	userID, err := repo.EnsureUser(ctx, "tester")
+	if err != nil {
+		t.Fatalf("EnsureUser: %v", err)
+	}
+
+	film := Film{
+		Path: "Filmes/Teste (2020).md", Title: "Teste", Year: 2020,
+		Type: "filmes", Assisted: true, Hash: "h1",
+		Rating: 9, Review: "resenha do md", Spoiler: true,
+	}
+	id, err := repo.UpsertFromFilm(ctx, userID, film)
+	if err != nil {
+		t.Fatalf("UpsertFromFilm: %v", err)
+	}
+
+	var rating int
+	var review string
+	var spoiler bool
+	err = pool.QueryRow(ctx, `
+SELECT COALESCE(rating, 0), COALESCE(review, ''), review_spoiler
+FROM user_movies WHERE user_id = $1 AND movie_id = $2`, userID, id).Scan(&rating, &review, &spoiler)
+	if err != nil {
+		t.Fatalf("query estado: %v", err)
+	}
+	if rating != 9 || review != "resenha do md" || !spoiler {
+		t.Fatalf("import = %d %q %v, want 9/resenha do md/true", rating, review, spoiler)
+	}
+
+	// Se o app já tem nota/resenha, o import da nota não sobrescreve.
+	if _, err := pool.Exec(ctx, `
+UPDATE user_movies SET rating = 8, review = 'resenha do app', review_spoiler = false
+WHERE user_id = $1 AND movie_id = $2`, userID, id); err != nil {
+		t.Fatalf("update app: %v", err)
+	}
+	film.Hash = "h2"
+	film.Rating = 10
+	film.Review = "resenha nova do md"
+	film.Spoiler = true
+	if _, err := repo.UpsertFromFilm(ctx, userID, film); err != nil {
+		t.Fatalf("UpsertFromFilm 2: %v", err)
+	}
+	err = pool.QueryRow(ctx, `
+SELECT COALESCE(rating, 0), COALESCE(review, ''), review_spoiler
+FROM user_movies WHERE user_id = $1 AND movie_id = $2`, userID, id).Scan(&rating, &review, &spoiler)
+	if err != nil {
+		t.Fatalf("query estado 2: %v", err)
+	}
+	if rating != 8 || review != "resenha do app" || spoiler {
+		t.Fatalf("app sobrescrito = %d %q %v", rating, review, spoiler)
+	}
+
+	// Export de nota com resenha e banco vazio: FillReview preenche a ficha
+	// do app sem sobrescrever uma resenha que já exista.
+	empty := Film{Path: "Filmes/Vazio (2021).md", Title: "Vazio", Year: 2021, Type: "filmes", Assisted: true, Hash: "h3"}
+	emptyID, err := repo.UpsertFromFilm(ctx, userID, empty)
+	if err != nil {
+		t.Fatalf("UpsertFromFilm vazio: %v", err)
+	}
+	if err := repo.FillReview(ctx, userID, emptyID, Film{Review: "do md", Rating: 7, Spoiler: true}); err != nil {
+		t.Fatalf("FillReview: %v", err)
+	}
+	err = pool.QueryRow(ctx, `
+SELECT COALESCE(rating, 0), COALESCE(review, ''), review_spoiler
+FROM user_movies WHERE user_id = $1 AND movie_id = $2`, userID, emptyID).Scan(&rating, &review, &spoiler)
+	if err != nil {
+		t.Fatalf("query fill: %v", err)
+	}
+	if rating != 7 || review != "do md" || !spoiler {
+		t.Fatalf("fill = %d %q %v, want 7/do md/true", rating, review, spoiler)
+	}
+
+	if _, err := pool.Exec(ctx, `
+UPDATE user_movies SET rating = 6, review = 'do app', review_spoiler = false
+WHERE user_id = $1 AND movie_id = $2`, userID, emptyID); err != nil {
+		t.Fatalf("update app 2: %v", err)
+	}
+	if err := repo.FillReview(ctx, userID, emptyID, Film{Review: "outra do md", Rating: 10, Spoiler: true}); err != nil {
+		t.Fatalf("FillReview 2: %v", err)
+	}
+	err = pool.QueryRow(ctx, `
+SELECT COALESCE(rating, 0), COALESCE(review, ''), review_spoiler
+FROM user_movies WHERE user_id = $1 AND movie_id = $2`, userID, emptyID).Scan(&rating, &review, &spoiler)
+	if err != nil {
+		t.Fatalf("query fill 2: %v", err)
+	}
+	if rating != 6 || review != "do app" || spoiler {
+		t.Fatalf("app sobrescrito no fill = %d %q %v", rating, review, spoiler)
+	}
+}

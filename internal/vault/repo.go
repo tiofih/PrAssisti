@@ -239,9 +239,19 @@ ON CONFLICT (movie_id, locale) DO UPDATE SET title = EXCLUDED.title`, id, f.Titl
 		status = "watched"
 	}
 	if _, err := tx.Exec(ctx, `
-INSERT INTO user_movies (user_id, movie_id, status) VALUES ($1, $2, $3)
-ON CONFLICT (user_id, movie_id) DO UPDATE SET status = EXCLUDED.status, updated_at = now()`,
-		userID, id, status); err != nil {
+INSERT INTO user_movies (user_id, movie_id, status, rating, review, review_spoiler)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (user_id, movie_id) DO UPDATE SET
+    status = EXCLUDED.status,
+    rating = COALESCE(user_movies.rating, EXCLUDED.rating),
+    review = COALESCE(NULLIF(user_movies.review, ''), EXCLUDED.review),
+    review_spoiler = CASE
+        WHEN NULLIF(user_movies.review, '') IS NULL
+        THEN user_movies.review_spoiler OR EXCLUDED.review_spoiler
+        ELSE user_movies.review_spoiler
+    END,
+    updated_at = now()`,
+		userID, id, status, nullIfZero(f.Rating), nullIfEmpty(f.Review), f.Spoiler); err != nil {
 		return 0, fmt.Errorf("upsert user movie: %w", err)
 	}
 
@@ -285,6 +295,27 @@ ON CONFLICT (path) DO UPDATE SET content_hash = EXCLUDED.content_hash, synced_at
 		return 0, fmt.Errorf("commit: %w", err)
 	}
 	return id, nil
+}
+
+// FillReview preenche nota/resenha/spoiler do usuário só onde ainda estão
+// vazios. Serve para o sync trazer de volta o que só existia no .md (por
+// exemplo, depois que um resync do TMDB mudou o updated_at e forçou um export).
+func (r *Repository) FillReview(ctx context.Context, userID, movieID int64, f Film) error {
+	_, err := r.pool.Exec(ctx, `
+UPDATE user_movies SET
+    rating = COALESCE(rating, $3),
+    review = COALESCE(NULLIF(review, ''), $4),
+    review_spoiler = CASE
+        WHEN NULLIF(review, '') IS NULL THEN review_spoiler OR $5
+        ELSE review_spoiler
+    END,
+    updated_at = now()
+WHERE user_id = $1 AND movie_id = $2`,
+		userID, movieID, nullIfZero(f.Rating), nullIfEmpty(f.Review), f.Spoiler)
+	if err != nil {
+		return fmt.Errorf("fill review: %w", err)
+	}
+	return nil
 }
 
 // MarkSynced grava o hash do arquivo exportado no banco e na base de sync.

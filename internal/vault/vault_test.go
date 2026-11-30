@@ -194,3 +194,36 @@ func TestLoadAcceptsSymlinkInsideVault(t *testing.T) {
 		t.Fatalf("films = %d, want 2 (original + atalho)", len(films))
 	}
 }
+
+func TestParseNoteReadsReviewFields(t *testing.T) {
+	note := []byte(`---
+assistido: true
+nota: 9
+resenha: "minha resenha"
+spoiler: true
+---
+
+# Filme (2020)
+`)
+	f, err := ParseNote("Filmes/Filme (2020).md", note)
+	if err != nil {
+		t.Fatalf("ParseNote: %v", err)
+	}
+	if f.Rating != 9 || f.Review != "minha resenha" || !f.Spoiler {
+		t.Fatalf("review fields = nota %d, resenha %q, spoiler %v", f.Rating, f.Review, f.Spoiler)
+	}
+}
+
+func TestPreserveReviewOnlyWhenDBEmpty(t *testing.T) {
+	db := MovieState{}
+	PreserveReview(&db, Film{Review: "do md", Rating: 9, Spoiler: true})
+	if db.Review != "do md" || db.Rating != 9 || !db.Spoiler {
+		t.Fatalf("db vazio deveria receber a nota do arquivo: %+v", db)
+	}
+
+	app := MovieState{Review: "do app", Rating: 8}
+	PreserveReview(&app, Film{Review: "do md", Rating: 10, Spoiler: true})
+	if app.Review != "do app" || app.Rating != 8 || app.Spoiler {
+		t.Fatalf("nota do app não pode ser sobrescrita: %+v", app)
+	}
+}
