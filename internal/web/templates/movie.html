@@ -18,7 +18,7 @@
     </div>
 
     <div>
-      <p class="eyebrow">{{call .T "nav.movies"}}</p>
+      <p class="eyebrow">{{if .Back}}<a href="{{.Back}}">← {{call .T "movie.back"}}</a>{{else}}{{call .T "nav.movies"}}{{end}}</p>
       <h1>{{.Movie.Title}}</h1>
 
       <ul class="detail__meta">
@@ -184,6 +184,7 @@
         <details class="edit-state"{{if not .Review}} open{{end}}>
           <summary>{{call .T "state.edit"}}</summary>
         <form method="post" action="/movies/{{.Movie.ID}}/state" data-replace-history data-error="{{call .T "err.generic"}}">
+          <input type="hidden" name="back" value="{{.Back}}">
           <div class="form-row">
             <div class="field">
               <label for="s-status">{{call .T "state.status"}}</label>

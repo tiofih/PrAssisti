@@ -101,6 +101,7 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 		Movies:            movies,
 		Filter:            norm,
 		Filtered:          norm.ActiveCount() > 0,
+		ListOrigin:        listOrigin(r),
 		RandomURL:         randomURL(r),
 		ActiveFilterCount: norm.ActiveCount(),
 		TextFilterCount:   norm.TextFilterCount(),
@@ -160,6 +161,45 @@ func randomURL(r *http.Request) string {
 		return "/movies/random"
 	}
 	return "/movies/random?" + q.Encode()
+}
+
+// listOrigin devolve a URL da listagem que originou a navegação, sem
+// paginação/estado transitório. É o "voltar" da ficha do filme: leva os
+// mesmos filtros e a ordenação para a biblioteca.
+func listOrigin(r *http.Request) string {
+	q := r.URL.Query()
+	for _, key := range []string{"page", "fragment", "flash", "from", "undo", "kind", "pos"} {
+		q.Del(key)
+	}
+	if len(q) == 0 {
+		return "/movies"
+	}
+	return "/movies?" + q.Encode()
+}
+
+// safeBack aceita só caminho local de listagem. Sem isso, ?from=https://...
+// (ou //host) viraria redirect aberto depois de salvar.
+func safeBack(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.IsAbs() || u.Host != "" || !strings.HasPrefix(u.Path, "/movies") {
+		return ""
+	}
+	return u.RequestURI()
+}
+
+// withFlash põe ?flash= na URL de volta preservando os filtros.
+func withFlash(back, flash string) string {
+	u, err := url.Parse(back)
+	if err != nil {
+		return back
+	}
+	q := u.Query()
+	q.Set("flash", flash)
+	u.RawQuery = q.Encode()
+	return u.RequestURI()
 }
 
 // statusChips monta a barra de status como links: um clique filtra, sem
@@ -399,9 +439,13 @@ func (s *Server) updateState(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, s.errText(s.locale(r), err), http.StatusBadRequest)
 		return
 	}
-	// Volta para a listagem em vez de recarregar a ficha: no Android o
-	// "voltar" do navegador caía na mesma página de novo.
-	http.Redirect(w, r, "/movies?flash=saved", http.StatusSeeOther)
+	// Volta para a listagem (com os filtros de origem) em vez de recarregar a
+	// ficha: no Android o "voltar" do navegador caía na mesma página de novo.
+	back := safeBack(r.FormValue("back"))
+	if back == "" {
+		back = "/movies"
+	}
+	http.Redirect(w, r, withFlash(back, "saved"), http.StatusSeeOther)
 }
 
 func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
@@ -468,6 +512,7 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		Title:        movie.Title,
 		Nav:          "movies",
 		Movie:        movie,
+		Back:         safeBack(r.URL.Query().Get("from")),
 		Seasons:      seasons,
 		WatchedCount: watched,
 		EpisodeCount: total,

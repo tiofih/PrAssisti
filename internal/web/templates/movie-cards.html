@@ -2,7 +2,7 @@
   {{if .Movies}}
     <div class="grid">
       {{range .Movies}}
-        <a class="card" href="/movies/{{.ID}}">
+        <a class="card" href="/movies/{{.ID}}{{if $.ListOrigin}}?from={{qurl $.ListOrigin}}{{end}}">
           <div class="card__art">
             {{if .Poster}}
               <img src="{{.Poster}}" alt="" loading="lazy" aria-hidden="true">

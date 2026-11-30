@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/tiofih/PrAssisti/internal/auth"
@@ -129,6 +130,8 @@ type pageData struct {
 	Movies            []catalog.Movie
 	Filter            catalog.Filter
 	Filtered          bool
+	ListOrigin        string // URL da listagem (filtros), usada no "voltar"
+	Back              string // para onde voltar depois de salvar na ficha
 	RandomURL         string
 	ActiveFilterCount int
 	TextFilterCount   int
@@ -196,6 +199,9 @@ func New(cat Catalog, search Searcher, settingsStore SettingsStore, bundle *i18n
 		},
 		"add":  func(a, b int) int { return a + b },
 		"icon": icon,
+		// qurl escapa um valor inline para query string sem o html/template
+		// codificar o "%" de novo (from=/movies?...&status=...).
+		"qurl": func(s string) template.URL { return template.URL(url.QueryEscape(s)) },
 		// year só pega os 4 primeiros dígitos de uma data do TMDB.
 		"year": func(d string) string {
 			if len(d) < 4 {
