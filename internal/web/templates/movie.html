@@ -183,7 +183,7 @@
         {{end}}
         <details class="edit-state"{{if not .Review}} open{{end}}>
           <summary>{{call .T "state.edit"}}</summary>
-        <form method="post" action="/movies/{{.Movie.ID}}/state">
+        <form method="post" action="/movies/{{.Movie.ID}}/state" data-replace-history data-error="{{call .T "err.generic"}}">
           <div class="form-row">
             <div class="field">
               <label for="s-status">{{call .T "state.status"}}</label>

@@ -14,3 +14,35 @@ document.addEventListener('submit', (event) => {
   const message = form.dataset.confirm;
   if (message && !window.confirm(message)) event.preventDefault();
 });
+
+// Salvar estado sem empilhar a ficha no histórico: o POST+303 vira a
+// listagem, e o "voltar" do Android deixa de recair na mesma página.
+document.addEventListener('submit', async (event) => {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement) || event.defaultPrevented) return;
+  if (!form.hasAttribute('data-replace-history')) return;
+  if (!window.fetch || !form.checkValidity()) return;
+
+  event.preventDefault();
+  try {
+    const res = await fetch(form.action, {
+      method: 'POST',
+      body: new FormData(form),
+      credentials: 'same-origin',
+    });
+    if (!res.ok) {
+      // Erro de validação: mostra a resposta do servidor sem reenviar.
+      document.open();
+      document.write(await res.text());
+      document.close();
+      return;
+    }
+    if (res.redirected) {
+      location.replace(res.url);
+      return;
+    }
+    location.reload();
+  } catch {
+    window.alert(form.dataset.error || 'Erro ao salvar');
+  }
+});
