@@ -63,7 +63,7 @@
     "other": "Sync with TMDB"
   },
   "form.resync_hint": {
-    "other": "Pulls title, overview, year, runtime and poster without deleting the movie. Your rating and review stay."
+    "other": "Pulls title, overview, year, runtime, poster and TMDB genre tags without deleting the movie. Your rating, review and tags stay."
   },
   "form.resync_title": {
     "other": "TMDB data"
