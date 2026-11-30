@@ -13,28 +13,63 @@ permissions:
 jobs:
   rollback:
     runs-on: ubuntu-latest
-    environment: production
     env:
-      VPS_HOST: ${{ secrets.VPS_HOST }}
-      VPS_USER: ${{ secrets.VPS_USER }}
-      VPS_PORT: ${{ secrets.VPS_PORT }}
-      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+      # PAT (fine-grained) com Contents: read/write e Pull requests: read/write.
+      # O GITHUB_TOKEN padrão não dispara o CI em PRs que ele mesmo abre.
+      GH_TOKEN: ${{ secrets.ROLLBACK_TOKEN }}
       SHA: ${{ inputs.commit }}
     steps:
-      - name: Reverter na VPS (o push dispara o CI/CD)
+      - name: Validar token
+        run: |
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::error::Configure o secret ROLLBACK_TOKEN (PAT com Contents e Pull requests: write) para abrir o PR de revert."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.ROLLBACK_TOKEN }}
+
+      - name: Validar SHA e criar branch com o revert
         run: |
           set -euo pipefail
           if ! [[ "$SHA" =~ ^[0-9a-f]{7,40}$ ]]; then
             echo "::error::SHA inválido: use 7 a 40 caracteres hexadecimais."
             exit 1
           fi
-          if [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ] || [ -z "$VPS_SSH_KEY" ]; then
-            echo "::error::Configure os secrets VPS_HOST, VPS_USER e VPS_SSH_KEY."
+          git fetch origin main
+          if ! git cat-file -e "${SHA}^{commit}" 2>/dev/null; then
+            echo "::error::Commit $SHA não existe no repositório."
             exit 1
           fi
-          PORT="${VPS_PORT:-22}"
-          mkdir -p ~/.ssh
-          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            -i ~/.ssh/deploy_key -p "$PORT" "$VPS_USER@$VPS_HOST" "rollback $SHA"
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::Commit $SHA não está na main."
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          BRANCH="rollback/${SHA:0:7}-${GITHUB_RUN_ID}"
+          echo "BRANCH=$BRANCH" >> "$GITHUB_ENV"
+          git checkout -b "$BRANCH"
+
+          # Merge commit precisa de -m 1 para reverter em relação à main.
+          if [ "$(git rev-list --parents -n 1 "$SHA" | wc -w)" -gt 2 ]; then
+            git revert --no-edit -m 1 "$SHA"
+          else
+            git revert --no-edit "$SHA"
+          fi
+
+          git push origin "$BRANCH"
+
+      - name: Abrir PR de revert
+        run: |
+          set -euo pipefail
+          gh pr create \
+            --base main \
+            --head "$BRANCH" \
+            --title "revert: ${SHA:0:7}" \
+            --body "Revert de ${SHA} gerado pelo workflow Rollback. Revise o diff e faça merge para disparar o deploy."
