@@ -89,7 +89,7 @@ go run ./cmd/import --file ViewingActivity.csv            # dry-run
 go run ./cmd/import --file ViewingActivity.csv --apply    # write
 ```
 
-Movies are matched by title and year, with an accent-insensitive fallback. Series are created with seasons and episodes, and the watched episode is marked when it can be identified. Existing titles are skipped, never overwritten.
+Movies are matched by title and year, with an accent-insensitive fallback. Series are created with seasons and episodes, and the watched episode is marked when it can be identified. Existing titles are skipped, never overwritten. Already duplicated entries can be merged with `go run ./cmd/dedupe` (dry-run) and `--apply`.
 
 [Full import guide →](docs/import.md)
 

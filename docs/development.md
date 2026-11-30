@@ -14,6 +14,7 @@
 cmd/server          entrada
 cmd/vaultsync       sync do vault Obsidian
 cmd/import          importação de CSV (Netflix/IMDb/Letterboxd)
+cmd/dedupe          fusão de filmes duplicados (título+ano)
 cmd/adduser         criação de conta pela CLI
 internal/config     env
 internal/db         pool + migrations embutidas
