@@ -331,7 +331,7 @@ SELECT COALESCE(mt.title, m.original_title) AS title,
 FROM movies m
 LEFT JOIN movie_titles mt ON mt.movie_id = m.id AND mt.locale = 'pt-BR'
 LEFT JOIN user_movies um ON um.movie_id = m.id AND um.user_id = $1
-ORDER BY title`, userID)
+ORDER BY lower(unaccent(COALESCE(mt.title, m.original_title)))`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list index: %w", err)
 	}

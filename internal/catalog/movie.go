@@ -146,8 +146,9 @@ const StatusExpr = db.StatusExpr
 
 var sortSQL = map[string]string{
 	// assistidos por último: a lista padrão é "o que falta ver primeiro".
-	"added":   "((" + StatusExpr + ") = 'watched') ASC, m.created_at DESC, m.id DESC",
-	"title":   "COALESCE(mt.title, m.original_title) ASC",
+	"added": "((" + StatusExpr + ") = 'watched') ASC, m.created_at DESC, m.id DESC",
+	// unaccent + lower: "Á" ordena junto de "A" em vez de ir para o fim.
+	"title":   "lower(unaccent(COALESCE(mt.title, m.original_title))) ASC, COALESCE(mt.title, m.original_title) ASC",
 	"year":    "m.release_year DESC NULLS LAST",
 	"runtime": "m.runtime ASC NULLS LAST",
 	"rating":  "um.rating DESC NULLS LAST",

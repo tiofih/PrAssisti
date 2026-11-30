@@ -103,8 +103,8 @@ func TestDefaultOrderPutsWatchedLast(t *testing.T) {
 
 	// sort explícito manda: nada de reordenar por status.
 	query, _ = Filter{Sort: "title"}.ListQuery("pt-BR", 1)
-	if !strings.Contains(query, "ORDER BY COALESCE(mt.title, m.original_title) ASC") {
-		t.Fatalf("sort=title deveria ser respeitado:\n%s", query)
+	if !strings.Contains(query, "ORDER BY lower(unaccent(COALESCE(mt.title, m.original_title))) ASC") {
+		t.Fatalf("sort=title deveria ser respeitado (e ignorar acentos):\n%s", query)
 	}
 	if strings.Contains(query, "'watched') ASC") {
 		t.Fatalf("sort explícito não pode aplicar a regra de assistidos:\n%s", query)
