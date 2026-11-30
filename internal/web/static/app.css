@@ -1414,3 +1414,36 @@ a.episode__name:hover { color: var(--accent-strong); }
   * { animation: none !important; transition: none !important; }
   .card:hover .card__art img { transform: none; }
 }
+
+/* ---------- importação ---------- */
+
+.import-formats {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+.import-formats strong { color: var(--text); font-weight: 600; }
+
+.import-lines { margin-top: 1rem; }
+.import-lines__list {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--step--1);
+}
+.import-lines__list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.75rem;
+}
+.import-status { color: var(--muted); }
+.import-status--imported,
+.import-status--would_import { color: var(--accent); }
+.import-status--failed,
+.import-status--not_found { color: var(--danger); }

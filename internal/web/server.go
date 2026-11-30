@@ -202,6 +202,8 @@ type pageData struct {
 	FlashUndo      int64
 	FlashKind      string
 	FlashPos       int
+
+	Import *importView
 }
 
 func New(cat Catalog, search Searcher, settingsStore SettingsStore, bundle *i18n.Bundle, defaultLocale string, userID int64, posterDir string, authStore Authenticator, cookieSecure bool) (*Server, error) {
@@ -292,6 +294,8 @@ func (s *Server) Routes() http.Handler {
 	app.HandleFunc("POST /movies/{id}/lists", s.addToList)
 	app.HandleFunc("POST /lists/{id}/movies/{movie}/remove", s.removeFromList)
 	app.HandleFunc("GET /settings", s.settings)
+	app.HandleFunc("GET /import", s.importForm)
+	app.HandleFunc("POST /import", s.importUpload)
 	app.HandleFunc("POST /settings/password", s.changePassword)
 	app.HandleFunc("POST /settings/sessions", s.logoutAll)
 	app.HandleFunc("POST /settings/users", s.createUser)
