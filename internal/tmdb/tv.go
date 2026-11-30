@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 )
 
 // TVShow é o que interessa de uma série no TMDB.
@@ -59,6 +60,16 @@ func (c *Client) GetTV(ctx context.Context, id int64) (TVShow, error) {
 	var out TVShow
 	if err := c.get(ctx, fmt.Sprintf("/tv/%d", id), values, &out); err != nil {
 		return TVShow{}, err
+	}
+	if strings.TrimSpace(out.Overview) == "" {
+		values.Set("language", "en-US")
+		var en TVShow
+		if err := c.get(ctx, fmt.Sprintf("/tv/%d", id), values, &en); err == nil {
+			out.Overview = en.Overview
+			if out.Name == "" {
+				out.Name = en.Name
+			}
+		}
 	}
 	return out, nil
 }

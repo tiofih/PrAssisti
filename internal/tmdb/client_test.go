@@ -85,3 +85,71 @@ func TestGetParsesGenres(t *testing.T) {
 		t.Fatalf("genres = %+v", movie.Genres)
 	}
 }
+
+// Sem tradução pt-BR o TMDB devolve overview vazio; a ficha precisa cair no
+// en-US em vez de mostrar sinopse nenhuma.
+func TestGetFallsBackToEnglishOverview(t *testing.T) {
+	var calls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lang := r.URL.Query().Get("language")
+		calls = append(calls, lang)
+		overview := ""
+		title := "Filme"
+		if lang == "en-US" {
+			overview = "An English synopsis."
+			title = "Movie"
+		}
+		_ = json.NewEncoder(w).Encode(Movie{ID: 1, Title: title, Overview: overview})
+	}))
+	defer srv.Close()
+
+	c := &Client{APIKey: "k", BaseURL: srv.URL, HTTP: srv.Client()}
+	movie, err := c.Get(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if movie.Overview != "An English synopsis." {
+		t.Fatalf("overview = %q, want fallback em inglês", movie.Overview)
+	}
+	if len(calls) != 2 || calls[0] != "pt-BR" || calls[1] != "en-US" {
+		t.Fatalf("chamadas = %v, want [pt-BR en-US]", calls)
+	}
+}
+
+func TestGetKeepsPortugueseOverview(t *testing.T) {
+	var calls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.URL.Query().Get("language"))
+		_ = json.NewEncoder(w).Encode(Movie{ID: 1, Title: "Filme", Overview: "Sinopse em português."})
+	}))
+	defer srv.Close()
+
+	c := &Client{APIKey: "k", BaseURL: srv.URL, HTTP: srv.Client()}
+	movie, err := c.Get(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if movie.Overview != "Sinopse em português." || len(calls) != 1 {
+		t.Fatalf("overview=%q calls=%v, want só pt-BR", movie.Overview, calls)
+	}
+}
+
+func TestGetTVFallsBackToEnglishOverview(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		overview := ""
+		if r.URL.Query().Get("language") == "en-US" {
+			overview = "An English synopsis."
+		}
+		_ = json.NewEncoder(w).Encode(TVShow{ID: 1, Name: "Série", Overview: overview})
+	}))
+	defer srv.Close()
+
+	c := &Client{APIKey: "k", BaseURL: srv.URL, HTTP: srv.Client()}
+	show, err := c.GetTV(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("GetTV: %v", err)
+	}
+	if show.Overview != "An English synopsis." {
+		t.Fatalf("overview = %q, want fallback em inglês", show.Overview)
+	}
+}
