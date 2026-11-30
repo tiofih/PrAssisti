@@ -32,12 +32,16 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-0}
       TMDB_API_KEY: ${TMDB_API_KEY:-}
       POSTER_DIR: /posters
+      VAULT_ENABLED: ${VAULT_ENABLED:-1}
     depends_on:
       db:
         condition: service_healthy
 
   sync:
     build: .
+    # Opt-in: só sobe com --profile vault. Quem não usa Obsidian roda o app
+    # sozinho (VAULT_ENABLED=0).
+    profiles: ["vault"]
     entrypoint: ["/vaultsync"]
     command: ["--vault", "/vault", "--watch", "--index"]
     user: "10000:10000"

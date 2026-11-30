@@ -1,6 +1,9 @@
 package config
 
-import "os"
+import (
+	"os"
+	"strings"
+)
 
 type Config struct {
 	DatabaseURL   string
@@ -12,6 +15,10 @@ type Config struct {
 	AdminUser     string
 	AdminPassword string
 	CookieSecure  bool
+	// VaultEnabled liga o vínculo com o vault Obsidian (pôsteres servidos de
+	// POSTER_DIR e o serviço vaultsync no compose). VAULT_ENABLED=0 roda só
+	// com o Postgres.
+	VaultEnabled bool
 }
 
 func Load() Config {
@@ -25,6 +32,7 @@ func Load() Config {
 		AdminUser:     getenv("ADMIN_USER", getenv("DEFAULT_USER", "tiofih")),
 		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
 		CookieSecure:  os.Getenv("COOKIE_SECURE") == "1" || os.Getenv("COOKIE_SECURE") == "true",
+		VaultEnabled:  getbool("VAULT_ENABLED", true),
 	}
 }
 
@@ -33,4 +41,17 @@ func getenv(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// getbool aceita 0/false/off/no como desligado; vazio usa o padrão. Qualquer
+// outro valor liga (o compose passa "1").
+func getbool(key string, fallback bool) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(key))) {
+	case "":
+		return fallback
+	case "0", "false", "no", "off":
+		return false
+	default:
+		return true
+	}
 }

@@ -19,11 +19,17 @@ formato de dados e sync bidirecional com o vault Obsidian.
 
 ```bash
 cp .env.example .env
-docker compose up -d          # db + app (8080) + sync (watcher)
+docker compose up -d          # db + app (8080)
+docker compose --profile vault up -d   # + sync do vault Obsidian
 # ou só o banco e o server local:
 docker compose up -d db
 go run ./cmd/server
 ```
+
+Sem Obsidian, use `VAULT_ENABLED=0` no `.env`: o app não serve
+`/posters/` a partir do vault (pôsteres do TMDB continuam funcionando) e o
+serviço `sync` não é necessário. É o modo recomendado para quem só quer o
+catálogo no Postgres.
 
 O serviço `sync` roda `vaultsync --watch --index` com o vault em `${VAULT_PATH}`
 (padrão `/opt/data/sync/Filmes`). Pôsteres são servidos em `/posters/` a partir
