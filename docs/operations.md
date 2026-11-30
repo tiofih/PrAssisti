@@ -31,23 +31,28 @@ Secrets do repositório (Settings → Secrets and variables → Actions):
 | `VPS_USER` | usuário do deploy |
 | `VPS_SSH_KEY` | chave dedicada, com forced command |
 | `VPS_PORT` | porta SSH (opcional, padrão 22) |
+| `ROLLBACK_TOKEN` | PAT fine-grained com **Contents: read/write** e **Pull requests: read/write** (usado só pelo workflow de rollback) |
 
 > A chave de deploy usa `command=` no `authorized_keys`: mesmo que vaze, só executa o script de deploy.
+> O `ROLLBACK_TOKEN` é necessário porque PRs abertos com o `GITHUB_TOKEN` padrão não disparam o CI.
 > Atenção: o deploy faz `git reset --hard origin/main` no host — mudanças locais em arquivos versionados são descartadas.
 
 ## Rollback
 
 Actions → **Rollback** → Run workflow → informe o SHA.
 
-O runner entra no host (chave restrita) e executa `prassisti-rollback <sha>`, que faz `git revert --no-edit`, push na `main`; o CI/CD roda de novo e deploya o revert.
+O workflow abre um **PR de revert** na `main` (branch `rollback/<sha>-<run>`), com o CI rodando no PR. Revise e faça merge; o merge dispara o deploy normal. Nada é empurrado direto na `main`.
+
+Pré-requisito: secret `ROLLBACK_TOKEN` (PAT com Contents e Pull requests: write). O `GITHUB_TOKEN` padrão não dispara o CI em PRs que ele mesmo abre.
 
 Manual:
 
 ```bash
-git revert <sha> && git push origin main   # a pipeline deploya
+git revert <sha>
+git push origin HEAD:rollback/<sha>   # abra um PR e faça merge; o merge deploya
 ```
 
-Log: `/var/log/prassisti-deploy.log`.
+Log do deploy: `/var/log/prassisti-deploy.log`.
 
 ## Proteção da main
 
@@ -55,9 +60,9 @@ Log: `/var/log/prassisti-deploy.log`.
 GITHUB_TOKEN=ghp_... ./scripts/protect-main.sh
 ```
 
-- Exige os checks `test` e `lint`, bloqueia force push e deleção.
-- Admins podem bypassar (`enforce_admins: false`) — necessário para o rollback.
-- Em repositório privado no plano Free a proteção clássica pode não estar disponível; nesse caso use **Rulesets** na UI com os mesmos checks.
+- Exige PR (0 aprovações), checks `test`, `lint` e `security`, branch atualizada, conversa resolvida, e bloqueia force push/deleção.
+- `enforce_admins: true`: nem admin empurra direto. O rollback abre um PR de revert, então não precisa de exceção.
+- Em repositório privado no plano Free a proteção clássica não está disponível; torne o repo público (open-source) ou use GitHub Pro/Team.
 
 ## Backup
 
