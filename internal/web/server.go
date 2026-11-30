@@ -132,6 +132,7 @@ type pageData struct {
 	Filtered          bool
 	ListOrigin        string // URL da listagem (filtros), usada no "voltar"
 	Back              string // para onde voltar depois de salvar na ficha
+	BackHref          string // link "voltar" com o marcador de restauração
 	RandomURL         string
 	ActiveFilterCount int
 	TextFilterCount   int

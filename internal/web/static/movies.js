@@ -76,7 +76,10 @@
   // salvamento. Clicar em "Biblioteca" abre no topo, como se espera.
   const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
   const cameFromSave = new URL(location.href).searchParams.has('flash');
-  const restoreWanted = cameFromSave || (nav && nav.type === 'back_forward');
+  const cameFromBackLink = location.hash === '#restore';
+  const restoreWanted = cameFromSave || cameFromBackLink || (nav && nav.type === 'back_forward');
+  // O marcador limpa a URL; sem isso, um F5 restauraria de novo.
+  if (cameFromBackLink) history.replaceState(null, '', location.pathname + location.search);
   let target = 0;
   if (restoreWanted) {
     try {

@@ -510,8 +510,8 @@ func TestMovieBackLinkAndHiddenBack(t *testing.T) {
 	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1?from=%2Fmovies%3Fgenre%3DDrama", nil))
 
 	body := rec.Body.String()
-	if !strings.Contains(body, `href="/movies?genre=Drama"`) {
-		t.Fatalf("ficha sem link de voltar para os filtros:\n%s", body)
+	if !strings.Contains(body, `href="/movies?genre=Drama#restore"`) {
+		t.Fatalf("ficha sem link de voltar (com marcador de rolagem):\n%s", body)
 	}
 	if !strings.Contains(body, `name="back" value="/movies?genre=Drama"`) {
 		t.Fatalf("form de estado sem o destino de volta:\n%s", body)

@@ -18,7 +18,7 @@
     </div>
 
     <div>
-      <p class="eyebrow">{{if .Back}}<a href="{{.Back}}">← {{call .T "movie.back"}}</a>{{else}}{{call .T "nav.movies"}}{{end}}</p>
+      <p class="eyebrow">{{if .BackHref}}<a href="{{.BackHref}}">← {{call .T "movie.back"}}</a>{{else}}{{call .T "nav.movies"}}{{end}}</p>
       <h1>{{.Movie.Title}}</h1>
 
       <ul class="detail__meta">

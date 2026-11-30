@@ -190,6 +190,15 @@ func safeBack(raw string) string {
 	return u.RequestURI()
 }
 
+// withRestore marca o link "voltar" para a listagem restaurar a rolagem.
+// O hash não vai ao servidor, então não contamina os links gerados por ela.
+func withRestore(back string) string {
+	if back == "" {
+		return ""
+	}
+	return back + "#restore"
+}
+
 // withFlash põe ?flash= na URL de volta preservando os filtros.
 func withFlash(back, flash string) string {
 	u, err := url.Parse(back)
@@ -505,6 +514,7 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	flash, undo, kind, position := s.flashFromQuery(locale, r)
+	back := safeBack(r.URL.Query().Get("from"))
 	s.render(w, r, "movie", pageData{
 		T:            s.bundle.Func(locale),
 		Locale:       locale,
@@ -512,7 +522,8 @@ func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
 		Title:        movie.Title,
 		Nav:          "movies",
 		Movie:        movie,
-		Back:         safeBack(r.URL.Query().Get("from")),
+		Back:         back,
+		BackHref:     withRestore(back),
 		Seasons:      seasons,
 		WatchedCount: watched,
 		EpisodeCount: total,
