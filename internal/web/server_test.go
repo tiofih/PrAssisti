@@ -494,6 +494,58 @@ func TestUpdateState(t *testing.T) {
 	}
 }
 
+func TestMoviesCardCarriesListOrigin(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies?genre=Drama", nil))
+
+	if !strings.Contains(rec.Body.String(), `href="/movies/1?from=%2Fmovies%3Fgenre%3DDrama"`) {
+		t.Fatalf("card sem a origem da listagem:\n%s", rec.Body.String())
+	}
+}
+
+func TestMovieBackLinkAndHiddenBack(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies/1?from=%2Fmovies%3Fgenre%3DDrama", nil))
+
+	body := rec.Body.String()
+	if !strings.Contains(body, `href="/movies?genre=Drama#restore"`) {
+		t.Fatalf("ficha sem link de voltar (com marcador de rolagem):\n%s", body)
+	}
+	if !strings.Contains(body, `name="back" value="/movies?genre=Drama"`) {
+		t.Fatalf("form de estado sem o destino de volta:\n%s", body)
+	}
+}
+
+func TestUpdateStateReturnsToOrigin(t *testing.T) {
+	fake := &fakeCatalog{}
+	srv := newServer(t, fake)
+	form := url.Values{"status": {"watched"}, "back": {"/movies?genre=Drama&sort=title"}}
+	req := httptest.NewRequest(http.MethodPost, "/movies/3/state", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+
+	if loc := rec.Header().Get("Location"); loc != "/movies?flash=saved&genre=Drama&sort=title" {
+		t.Fatalf("Location = %q", loc)
+	}
+}
+
+func TestUpdateStateIgnoresExternalBack(t *testing.T) {
+	fake := &fakeCatalog{}
+	srv := newServer(t, fake)
+	form := url.Values{"status": {"watched"}, "back": {"https://evil.example/x"}}
+	req := httptest.NewRequest(http.MethodPost, "/movies/3/state", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+
+	if loc := rec.Header().Get("Location"); loc != "/movies?flash=saved" {
+		t.Fatalf("Location = %q, want fallback local", loc)
+	}
+}
+
 func TestMoviesShowsSavedFlash(t *testing.T) {
 	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}})
 	rec := httptest.NewRecorder()
