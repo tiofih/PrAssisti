@@ -63,7 +63,7 @@
     "other": "Sincronizar com o TMDB"
   },
   "form.resync_hint": {
-    "other": "Traz título, sinopse, ano, duração e pôster sem apagar o filme. Sua nota e resenha ficam."
+    "other": "Traz título, sinopse, ano, duração, pôster e as tags de gênero do TMDB sem apagar o filme. Sua nota, resenha e tags ficam."
   },
   "form.resync_title": {
     "other": "Dados do TMDB"

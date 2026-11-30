@@ -2540,6 +2540,7 @@ func TestResyncMovieUsesTMDBID(t *testing.T) {
 	search := fakeSearch{movie: tmdb.Movie{
 		ID: 99, Title: "Novo título", OriginalTitle: "New Title", Overview: "Sinopse nova",
 		ReleaseDate: "2001-05-01", Runtime: 120, OriginalLanguage: "en",
+		Genres: []tmdb.Genre{{Name: "Drama"}, {Name: "Faroeste"}},
 	}}
 	srv := newServerWithSearch(t, cat, search)
 
@@ -2554,6 +2555,9 @@ func TestResyncMovieUsesTMDBID(t *testing.T) {
 	}
 	if cat.applied.Title != "Novo título" || cat.applied.Overview != "Sinopse nova" || cat.applied.TMDBID != 99 {
 		t.Fatalf("dados aplicados = %+v", cat.applied)
+	}
+	if len(cat.applied.Genres) != 2 || cat.applied.Genres[0] != "Drama" {
+		t.Fatalf("gêneros/tags do TMDB não foram aplicados: %+v", cat.applied.Genres)
 	}
 }
 

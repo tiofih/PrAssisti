@@ -1245,9 +1245,13 @@ func TestApplyTMDBPreservesExistingData(t *testing.T) {
 	if err := store.SetUserState(ctx, 1, id, UserState{Status: "watched", Rating: 9, Review: "minha resenha"}); err != nil {
 		t.Fatalf("SetUserState: %v", err)
 	}
+	if err := store.AddMovieTag(ctx, id, "minha-tag"); err != nil {
+		t.Fatalf("AddMovieTag: %v", err)
+	}
 
 	if err := store.ApplyTMDB(ctx, id, MovieInput{
 		Title: "Novo", OriginalTitle: "New", Year: 2001, Runtime: 120, TMDBID: 42,
+		Genres: []string{"Drama", "Faroeste"},
 	}); err != nil {
 		t.Fatalf("ApplyTMDB: %v", err)
 	}
@@ -1264,5 +1268,12 @@ func TestApplyTMDBPreservesExistingData(t *testing.T) {
 	}
 	if got.Rating != 9 || got.Review != "minha resenha" || got.Status != "watched" {
 		t.Fatalf("estado do usuário foi perdido: %+v", got)
+	}
+	wantTags := map[string]bool{"minha-tag": true, "Drama": true, "Faroeste": true}
+	for _, tag := range got.Tags {
+		delete(wantTags, tag)
+	}
+	if len(wantTags) > 0 {
+		t.Fatalf("tags após ressync = %v; faltaram %v (a tag do usuário não pode sumir)", got.Tags, wantTags)
 	}
 }

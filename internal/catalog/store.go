@@ -315,6 +315,12 @@ ON CONFLICT (movie_id, locale) DO UPDATE SET title = EXCLUDED.title`, id, in.Tit
 		return fmt.Errorf("apply tmdb title: %w", err)
 	}
 
+	// Gêneros do TMDB viram gênero e tag (mesmo caminho da criação): filmes
+	// antigos ganham as tags sem perder as que o usuário já tinha.
+	if err := linkGenresAndTags(ctx, tx, id, in.Genres); err != nil {
+		return err
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit: %w", err)
 	}
