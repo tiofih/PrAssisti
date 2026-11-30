@@ -189,6 +189,9 @@ func syncOnce(ctx context.Context, repo *vault.Repository, userID int64, root st
 				// export (ex.: depois de um resync do TMDB) apagar.
 				if hasFile {
 					vault.PreserveReview(dbState, film)
+					if err := repo.FillReview(ctx, userID, dbState.ID, film); err != nil {
+						return result, err
+					}
 				}
 				rel, hash, data, err := vault.WriteNote(root, *dbState)
 				if err != nil {

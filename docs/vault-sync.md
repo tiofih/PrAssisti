@@ -35,7 +35,7 @@ docker compose --profile vault up -d
 | `media_type` | ⇄ | `series` marca a nota como série |
 | `- [x] T1E2` | ⇄ | checkbox de episódio no corpo: ida e volta |
 
-`nota`, `resenha` e `spoiler` vão e voltam com uma regra: o import só preenche quando o banco ainda não tem valor; se o app já tem, a versão do app vence. Na exportação, se o banco está vazio, o valor do arquivo é preservado — assim um resync do TMDB (que muda metadados e pode disparar um export) não apaga o que só existia no `.md`. O status, por ser um booleano, continua indo e voltando.
+`nota`, `resenha` e `spoiler` vão e voltam com uma regra: o import só preenche quando o banco ainda não tem valor; se o app já tem, a versão do app vence. Na exportação, se o banco está vazio, o valor do arquivo é preservado e também preenche a ficha do app — assim um resync do TMDB (que muda metadados e pode disparar um export) não apaga o que só existia no `.md`. O status, por ser um booleano, continua indo e voltando.
 
 ## Série no corpo da nota
 

@@ -297,6 +297,27 @@ ON CONFLICT (path) DO UPDATE SET content_hash = EXCLUDED.content_hash, synced_at
 	return id, nil
 }
 
+// FillReview preenche nota/resenha/spoiler do usuário só onde ainda estão
+// vazios. Serve para o sync trazer de volta o que só existia no .md (por
+// exemplo, depois que um resync do TMDB mudou o updated_at e forçou um export).
+func (r *Repository) FillReview(ctx context.Context, userID, movieID int64, f Film) error {
+	_, err := r.pool.Exec(ctx, `
+UPDATE user_movies SET
+    rating = COALESCE(rating, $3),
+    review = COALESCE(NULLIF(review, ''), $4),
+    review_spoiler = CASE
+        WHEN NULLIF(review, '') IS NULL THEN review_spoiler OR $5
+        ELSE review_spoiler
+    END,
+    updated_at = now()
+WHERE user_id = $1 AND movie_id = $2`,
+		userID, movieID, nullIfZero(f.Rating), nullIfEmpty(f.Review), f.Spoiler)
+	if err != nil {
+		return fmt.Errorf("fill review: %w", err)
+	}
+	return nil
+}
+
 // MarkSynced grava o hash do arquivo exportado no banco e na base de sync.
 func (r *Repository) MarkSynced(ctx context.Context, path, hash string, content []byte) error {
 	tx, err := r.pool.Begin(ctx)
