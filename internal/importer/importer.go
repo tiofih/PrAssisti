@@ -223,6 +223,7 @@ type Searcher interface {
 
 type Catalog interface {
 	ByTMDBID(ctx context.Context, locale string, userID, tmdbID int64) (catalog.Movie, error)
+	List(ctx context.Context, locale string, userID int64, f catalog.Filter) ([]catalog.Movie, error)
 	Create(ctx context.Context, userID int64, in catalog.MovieInput) (int64, error)
 	SetUserState(ctx context.Context, userID, movieID int64, st catalog.UserState) error
 	CreateSeries(ctx context.Context, userID int64, in catalog.SeriesInput) (int64, error)
@@ -368,6 +369,20 @@ func (rn Runner) importMovie(ctx context.Context, userID int64, e Entry) Line {
 	} else if !isNotFound(err) {
 		line.Status = StatusFailed
 		line.Detail = err.Error()
+		return line
+	}
+
+	// Filme adicionado manualmente/via vault pode não ter tmdb_id; sem esta
+	// checagem por título+ano o import criava uma duplicata.
+	if existing, found, err := rn.findExistingMovie(ctx, userID, match); err != nil {
+		line.Status = StatusFailed
+		line.Detail = err.Error()
+		return line
+	} else if found {
+		line.Status = StatusSkipped
+		line.Matched = existing.Title
+		line.TMDBID = existing.TMDBID
+		line.Detail = fmt.Sprintf("já existe (id %d, sem tmdb_id); use o ressync para vincular", existing.ID)
 		return line
 	}
 
@@ -536,10 +551,18 @@ func (rn Runner) importSeriesGroup(ctx context.Context, userID int64, prefix str
 		return
 	}
 
-	seriesID, created, err := rn.ensureSeries(ctx, userID, best)
+	seriesID, _, err := rn.findExistingSeries(ctx, userID, best.show)
+	created := false
 	if err != nil {
 		markSeriesFailed(lines, entries, idxs, err)
 		return
+	}
+	if seriesID == 0 {
+		seriesID, created, err = rn.ensureSeries(ctx, userID, best)
+		if err != nil {
+			markSeriesFailed(lines, entries, idxs, err)
+			return
+		}
 	}
 	status := StatusSkipped
 	baseDetail := "série já existia"
@@ -567,6 +590,88 @@ func (rn Runner) importSeriesGroup(ctx context.Context, userID int64, prefix str
 		}
 		lines[idx] = Line{Entry: entries[idx], Matched: episodeLabel(best.show.Name, ep), Status: status, Detail: detail}
 	}
+}
+
+// findExistingMovie procura por título+ano uma obra já cadastrada sem
+// tmdb_id (manual/vault) para não duplicar no import.
+func (rn Runner) findExistingMovie(ctx context.Context, userID int64, m tmdb.Movie) (catalog.Movie, bool, error) {
+	titles := uniqueTitles(m.Title, m.OriginalTitle)
+	if len(titles) == 0 {
+		return catalog.Movie{}, false, nil
+	}
+	year := yearOf(m.ReleaseDate)
+	for _, query := range titles {
+		rows, err := rn.Cat.List(ctx, rn.Locale, userID, catalog.Filter{Query: query, Limit: 20, Sort: "title"})
+		if err != nil {
+			return catalog.Movie{}, false, err
+		}
+		for _, row := range rows {
+			if row.MediaType != "" && row.MediaType != catalog.MediaMovie {
+				continue
+			}
+			if !matchesAnyTitle(row.Title, titles) {
+				continue
+			}
+			if year > 0 && row.Year > 0 && row.Year != year {
+				continue
+			}
+			return row, true, nil
+		}
+	}
+	return catalog.Movie{}, false, nil
+}
+
+// findExistingSeries faz o mesmo para séries, antes de criar uma nova.
+func (rn Runner) findExistingSeries(ctx context.Context, userID int64, show tmdb.TVShow) (int64, bool, error) {
+	titles := uniqueTitles(show.Name, show.OriginalName)
+	if len(titles) == 0 {
+		return 0, false, nil
+	}
+	year := yearOf(show.FirstAirDate)
+	for _, query := range titles {
+		rows, err := rn.Cat.List(ctx, rn.Locale, userID, catalog.Filter{Query: query, Limit: 20, Sort: "title"})
+		if err != nil {
+			return 0, false, err
+		}
+		for _, row := range rows {
+			if row.MediaType != catalog.MediaSeries {
+				continue
+			}
+			if !matchesAnyTitle(row.Title, titles) {
+				continue
+			}
+			if year > 0 && row.Year > 0 && row.Year != year {
+				continue
+			}
+			return row.ID, true, nil
+		}
+	}
+	return 0, false, nil
+}
+
+func uniqueTitles(titles ...string) []string {
+	seen := make(map[string]bool, len(titles))
+	out := make([]string, 0, len(titles))
+	for _, title := range titles {
+		title = strings.TrimSpace(title)
+		key := fold(title)
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, title)
+	}
+	return out
+}
+
+func matchesAnyTitle(candidate string, titles []string) bool {
+	want := fold(candidate)
+	for _, title := range titles {
+		if fold(title) == want {
+			return true
+		}
+	}
+	return false
 }
 
 func (rn Runner) ensureSeries(ctx context.Context, userID int64, m seriesMatch) (int64, bool, error) {
