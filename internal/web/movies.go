@@ -576,8 +576,15 @@ func (s *Server) updateState(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, s.errText(s.locale(r), err), http.StatusBadRequest)
 		return
 	}
-	// Volta para a listagem (com os filtros de origem) em vez de recarregar a
-	// ficha: no Android o "voltar" do navegador caía na mesma página de novo.
+	// Mudou de status? A obra passou a morar em outra lista: vai para ela
+	// (ex.: abandonado), em vez de voltar para a lista de origem.
+	if r.Form.Has("prev_status") && state.Status != "" &&
+		state.Status != strings.TrimSpace(r.FormValue("prev_status")) {
+		http.Redirect(w, r, withFlash("/movies?status="+url.QueryEscape(state.Status), "saved"), http.StatusSeeOther)
+		return
+	}
+	// Sem mudança de status, volta para a listagem de origem (filtros e
+	// rolagem); no Android o "voltar" do navegador caía na mesma página.
 	back := safeBack(r.FormValue("back"))
 	if back == "" {
 		back = "/movies"

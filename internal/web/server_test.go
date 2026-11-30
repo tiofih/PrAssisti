@@ -561,6 +561,42 @@ func TestUpdateStateIgnoresExternalBack(t *testing.T) {
 	}
 }
 
+func TestUpdateStateRedirectsToNewStatus(t *testing.T) {
+	fake := &fakeCatalog{}
+	srv := newServer(t, fake)
+	form := url.Values{
+		"status":      {"dropped"},
+		"prev_status": {"watching"},
+		"back":        {"/movies?genre=Drama"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/movies/3/state", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+
+	if loc := rec.Header().Get("Location"); loc != "/movies?flash=saved&status=dropped" {
+		t.Fatalf("Location = %q, want lista do novo status", loc)
+	}
+}
+
+func TestUpdateStateKeepsOriginWhenStatusUnchanged(t *testing.T) {
+	fake := &fakeCatalog{}
+	srv := newServer(t, fake)
+	form := url.Values{
+		"status":      {"watched"},
+		"prev_status": {"watched"},
+		"back":        {"/movies?genre=Drama&sort=title"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/movies/3/state", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+
+	if loc := rec.Header().Get("Location"); loc != "/movies?flash=saved&genre=Drama&sort=title" {
+		t.Fatalf("Location = %q, want origem com filtros", loc)
+	}
+}
+
 func TestMoviesShowsSavedFlash(t *testing.T) {
 	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}})
 	rec := httptest.NewRecorder()

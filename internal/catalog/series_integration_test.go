@@ -358,6 +358,45 @@ func TestContinueWatchingAgainstPostgres(t *testing.T) {
 	if it.Watched != 1 || it.Total != 3 {
 		t.Fatalf("progresso = %d/%d", it.Watched, it.Total)
 	}
+
+	// Abandonar tira da lista "continuar assistindo" e da lista "assistindo";
+	// a obra passa a aparecer no filtro "abandonado".
+	if err := store.SetUserState(ctx, 1, emAndamento, UserState{Status: "dropped"}); err != nil {
+		t.Fatalf("SetUserState dropped: %v", err)
+	}
+	items, err = store.ContinueWatching(ctx, 1, 6)
+	if err != nil {
+		t.Fatalf("ContinueWatching: %v", err)
+	}
+	if len(items) != 0 {
+		t.Fatalf("série abandonada não deveria continuar assistindo: %+v", items)
+	}
+	dropped, err := store.List(ctx, "pt-BR", 1, Filter{Status: "dropped", Limit: 10})
+	if err != nil {
+		t.Fatalf("List dropped: %v", err)
+	}
+	if len(dropped) != 1 || dropped[0].ID != emAndamento || dropped[0].Status != "dropped" {
+		t.Fatalf("filtro abandonado = %+v", dropped)
+	}
+	watching, err := store.List(ctx, "pt-BR", 1, Filter{Status: "watching", Limit: 10})
+	if err != nil {
+		t.Fatalf("List watching: %v", err)
+	}
+	if len(watching) != 0 {
+		t.Fatalf("série abandonada não deveria aparecer em assistindo: %+v", watching)
+	}
+
+	// Voltar para "assistindo" devolve à fila de continuar.
+	if err := store.SetUserState(ctx, 1, emAndamento, UserState{Status: "watching"}); err != nil {
+		t.Fatalf("SetUserState watching: %v", err)
+	}
+	items, err = store.ContinueWatching(ctx, 1, 6)
+	if err != nil {
+		t.Fatalf("ContinueWatching: %v", err)
+	}
+	if len(items) != 1 || items[0].MovieID != emAndamento {
+		t.Fatalf("série assistindo deveria voltar: %+v", items)
+	}
 }
 
 func TestSetSeasonWatchedAgainstPostgres(t *testing.T) {

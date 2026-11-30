@@ -185,6 +185,7 @@
           <summary>{{call .T "state.edit"}}</summary>
         <form method="post" action="/movies/{{.Movie.ID}}/state" data-replace-history data-error="{{call .T "err.generic"}}">
           <input type="hidden" name="back" value="{{.Back}}">
+          <input type="hidden" name="prev_status" value="{{.Movie.Status}}">
           <div class="form-row">
             <div class="field">
               <label for="s-status">{{call .T "state.status"}}</label>
