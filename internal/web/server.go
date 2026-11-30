@@ -27,6 +27,7 @@ type Catalog interface {
 	ByTMDBID(ctx context.Context, locale string, userID, tmdbID int64) (catalog.Movie, error)
 	Create(ctx context.Context, userID int64, in catalog.MovieInput) (int64, error)
 	Update(ctx context.Context, id int64, in catalog.MovieInput) error
+	ApplyTMDB(ctx context.Context, id int64, in catalog.MovieInput) error
 	Delete(ctx context.Context, id int64) error
 	SetUserState(ctx context.Context, userID, movieID int64, st catalog.UserState) error
 	ListQueue(ctx context.Context, userID int64) ([]catalog.QueueItem, []catalog.QueueItem, error)
@@ -268,6 +269,7 @@ func (s *Server) Routes() http.Handler {
 	app.HandleFunc("GET /movies/{id}", s.movie)
 	app.HandleFunc("GET /movies/{id}/edit", s.editMovieForm)
 	app.HandleFunc("POST /movies/{id}", s.updateMovie)
+	app.HandleFunc("POST /movies/{id}/resync", s.resyncMovie)
 	app.HandleFunc("POST /movies/{id}/delete", s.deleteMovie)
 	app.HandleFunc("POST /movies/{id}/state", s.updateState)
 	app.HandleFunc("GET /queue", s.queue)

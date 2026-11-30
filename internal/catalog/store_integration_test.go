@@ -1203,3 +1203,66 @@ func TestTitleSortIgnoresAccents(t *testing.T) {
 		}
 	}
 }
+
+// Ressync não apaga o que existe: campos vazios do TMDB preservam o valor
+// antigo, e nota/resenha do usuário continuam na ficha.
+func TestApplyTMDBPreservesExistingData(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'tester')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	store := NewStore(pool)
+	id, err := store.Create(ctx, 1, MovieInput{
+		Title: "Antigo", OriginalTitle: "Old", Year: 1999, Runtime: 100,
+		Overview: "Sinopse antiga", Poster: "https://image.tmdb.org/t/p/w500/old.jpg", Kind: "filmes",
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if err := store.SetUserState(ctx, 1, id, UserState{Status: "watched", Rating: 9, Review: "minha resenha"}); err != nil {
+		t.Fatalf("SetUserState: %v", err)
+	}
+
+	if err := store.ApplyTMDB(ctx, id, MovieInput{
+		Title: "Novo", OriginalTitle: "New", Year: 2001, Runtime: 120, TMDBID: 42,
+	}); err != nil {
+		t.Fatalf("ApplyTMDB: %v", err)
+	}
+
+	got, err := store.Get(ctx, "pt-BR", 1, id)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got.Title != "Novo" || got.Year != 2001 || got.Runtime != 120 || got.TMDBID != 42 {
+		t.Fatalf("ficha = %+v", got)
+	}
+	if got.Overview != "Sinopse antiga" || got.Poster == "" {
+		t.Fatalf("campos vazios do TMDB deveriam preservar o antigo: %+v", got)
+	}
+	if got.Rating != 9 || got.Review != "minha resenha" || got.Status != "watched" {
+		t.Fatalf("estado do usuário foi perdido: %+v", got)
+	}
+}

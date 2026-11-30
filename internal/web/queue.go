@@ -48,6 +48,10 @@ func (s *Server) flashFromQuery(locale string, r *http.Request) (string, int64, 
 		return s.bundle.T(locale, "flash.queued"), 0, "", 0
 	case "saved":
 		return s.bundle.T(locale, "flash.saved"), 0, "", 0
+	case "resynced":
+		return s.bundle.T(locale, "flash.resynced"), 0, "", 0
+	case "resync_failed":
+		return s.bundle.T(locale, "flash.resync_failed"), 0, "", 0
 	case "added":
 		return s.bundle.T(locale, "flash.added"), 0, "", 0
 	case "list_added":
