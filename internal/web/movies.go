@@ -555,13 +555,34 @@ func (s *Server) deleteMovie(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/movies", http.StatusSeeOther)
 }
 
+// parseRequestForm lê urlencoded (form nativo) e multipart (fetch com
+// FormData, que o app.js usava antes). Sem o multipart, os campos chegavam
+// vazios e o estado virava planned silenciosamente.
+func parseRequestForm(r *http.Request) error {
+	if err := r.ParseForm(); err != nil {
+		return err
+	}
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		return nil
+	}
+	if err := r.ParseMultipartForm(0); err != nil {
+		return err
+	}
+	if r.MultipartForm != nil {
+		for key, values := range r.MultipartForm.Value {
+			r.Form[key] = append(r.Form[key], values...)
+		}
+	}
+	return nil
+}
+
 func (s *Server) updateState(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	if err := r.ParseForm(); err != nil {
+	if err := parseRequestForm(r); err != nil {
 		http.Error(w, s.bundle.T(s.locale(r), "err.form"), http.StatusBadRequest)
 		return
 	}
@@ -576,8 +597,15 @@ func (s *Server) updateState(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, s.errText(s.locale(r), err), http.StatusBadRequest)
 		return
 	}
-	// Volta para a listagem (com os filtros de origem) em vez de recarregar a
-	// ficha: no Android o "voltar" do navegador caía na mesma página de novo.
+	// Mudou de status? A obra passou a morar em outra lista: vai para ela
+	// (ex.: abandonado), em vez de voltar para a lista de origem.
+	if r.Form.Has("prev_status") && state.Status != "" &&
+		state.Status != strings.TrimSpace(r.FormValue("prev_status")) {
+		http.Redirect(w, r, withFlash("/movies?status="+url.QueryEscape(state.Status), "saved"), http.StatusSeeOther)
+		return
+	}
+	// Sem mudança de status, volta para a listagem de origem (filtros e
+	// rolagem); no Android o "voltar" do navegador caía na mesma página.
 	back := safeBack(r.FormValue("back"))
 	if back == "" {
 		back = "/movies"

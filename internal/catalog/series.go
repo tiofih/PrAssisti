@@ -313,6 +313,7 @@ SELECT w.series_id,
 FROM watched w
 JOIN movies m ON m.id = w.series_id
 LEFT JOIN movie_titles mt ON mt.movie_id = m.id AND mt.locale = 'pt-BR'
+LEFT JOIN user_movies um ON um.movie_id = m.id AND um.user_id = $1
 JOIN LATERAL (
     SELECT ep.season, ep.number, ep.name
     FROM episodes ep
@@ -324,6 +325,7 @@ JOIN LATERAL (
     LIMIT 1
 ) nxt ON true
 WHERE w.seen > 0 AND w.seen < w.total
+  AND COALESCE(um.status, '') NOT IN ('dropped', 'watched')
 ORDER BY w.last_seen DESC NULLS LAST, m.updated_at DESC
 LIMIT $2`, userID, limit)
 	if err != nil {
