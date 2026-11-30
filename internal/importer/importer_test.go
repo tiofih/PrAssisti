@@ -153,6 +153,7 @@ func (f fakeSearch) GetSeason(_ context.Context, id int64, season int) ([]tmdb.E
 type fakeCat struct {
 	existing        map[int64]bool
 	existingSeries  map[int64]int64
+	movies          []catalog.Movie
 	created         []catalog.MovieInput
 	states          []catalog.UserState
 	seriesCreated   []catalog.SeriesInput
@@ -168,6 +169,10 @@ func (f *fakeCat) ByTMDBID(_ context.Context, _ string, _ int64, tmdbID int64) (
 		return catalog.Movie{ID: 1}, nil
 	}
 	return catalog.Movie{}, catalog.ErrNotFound
+}
+
+func (f *fakeCat) List(context.Context, string, int64, catalog.Filter) ([]catalog.Movie, error) {
+	return f.movies, f.fail
 }
 
 func (f *fakeCat) Create(_ context.Context, _ int64, in catalog.MovieInput) (int64, error) {
@@ -328,6 +333,65 @@ func TestRunSeriesPrefersCandidateWithMatchingEpisode(t *testing.T) {
 	report := runner.Run(context.Background(), 1, []Entry{{Title: "Rebelde: Capítulo 1", Watched: true}})
 	if report.Imported != 1 || len(cat.seriesCreated) != 1 || cat.seriesCreated[0].TMDBID != 2 {
 		t.Fatalf("report=%+v séries=%+v", report, cat.seriesCreated)
+	}
+}
+
+func TestRunSkipsExistingMovieWithoutTMDBID(t *testing.T) {
+	search := fakeSearch{
+		results: []tmdb.Movie{{ID: 5, Title: "Bacurau", ReleaseDate: "2019-08-01"}},
+		movie:   tmdb.Movie{ID: 5, Title: "Bacurau", ReleaseDate: "2019-08-01"},
+	}
+	cat := &fakeCat{
+		existing: map[int64]bool{},
+		movies:   []catalog.Movie{{ID: 1, Title: "Bacurau", Year: 2019, MediaType: catalog.MediaMovie}},
+	}
+	runner := Runner{Cat: cat, Search: search, Locale: "pt-BR", Write: true, Workers: 1}
+
+	report := runner.Run(context.Background(), 1, []Entry{{Title: "Bacurau", Year: 2019, Watched: true}})
+	if report.Skipped != 1 || len(cat.created) != 0 {
+		t.Fatalf("deveria pular pelo título/ano: report=%+v created=%+v", report, cat.created)
+	}
+	if !strings.Contains(report.Lines[0].Detail, "sem tmdb_id") {
+		t.Fatalf("detail = %q", report.Lines[0].Detail)
+	}
+}
+
+func TestRunCreatesWhenYearDiffers(t *testing.T) {
+	search := fakeSearch{
+		results: []tmdb.Movie{{ID: 5, Title: "Bacurau", ReleaseDate: "2019-08-01"}},
+		movie:   tmdb.Movie{ID: 5, Title: "Bacurau", ReleaseDate: "2019-08-01"},
+	}
+	cat := &fakeCat{
+		existing: map[int64]bool{},
+		movies:   []catalog.Movie{{ID: 1, Title: "Bacurau", Year: 2018, MediaType: catalog.MediaMovie}},
+	}
+	runner := Runner{Cat: cat, Search: search, Locale: "pt-BR", Write: true, Workers: 1}
+
+	report := runner.Run(context.Background(), 1, []Entry{{Title: "Bacurau", Year: 2019, Watched: true}})
+	if report.Imported != 1 || len(cat.created) != 1 {
+		t.Fatalf("ano diferente deveria criar: report=%+v created=%+v", report, cat.created)
+	}
+}
+
+func TestRunReusesSeriesWithoutTMDBID(t *testing.T) {
+	show := tmdb.TVShow{ID: 77, Name: "Lobo Adolescente", FirstAirDate: "2011-06-05", Seasons: []tmdb.Season{{Number: 1, EpisodeCount: 1}}}
+	search := fakeSearch{
+		tvResults: []tmdb.TVShow{{ID: 77, Name: "Lobo Adolescente"}},
+		tvShow:    show,
+		seasons:   map[int][]tmdb.Episode{1: {{Number: 1, Name: "Lua dos lobos"}}},
+	}
+	cat := &fakeCat{
+		existing: map[int64]bool{},
+		movies:   []catalog.Movie{{ID: 99, Title: "Lobo Adolescente", Year: 2011, MediaType: catalog.MediaSeries}},
+	}
+	runner := Runner{Cat: cat, Search: search, Locale: "pt-BR", Write: true, Workers: 1}
+
+	report := runner.Run(context.Background(), 1, []Entry{{Title: "Teen Wolf: Temporada 1: Lua dos lobos", Watched: true}})
+	if report.Skipped != 1 || len(cat.seriesCreated) != 0 {
+		t.Fatalf("deveria reutilizar a série existente: report=%+v created=%+v", report, cat.seriesCreated)
+	}
+	if len(cat.watchedEpisodes) != 1 || cat.watchedEpisodes[0] != "99-1-1" {
+		t.Fatalf("episódio deveria ser marcado na série 99: %v", cat.watchedEpisodes)
 	}
 }
 
