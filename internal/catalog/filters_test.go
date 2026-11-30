@@ -124,6 +124,18 @@ func TestRandomQuerySortsByRandom(t *testing.T) {
 	}
 }
 
+// O sorteio sem status explícito não traz assistidos; com status, respeita.
+func TestRandomExcludesWatchedUnlessStatusIsChosen(t *testing.T) {
+	query, args := Filter{excludeWatched: true, Limit: 1}.ListQuery("pt-BR", 1)
+	if !strings.Contains(query, "("+StatusExpr+") <> 'watched'") {
+		t.Fatalf("sorteio deveria excluir assistidos:\n%s", query)
+	}
+	// locale, user, limit, offset: a exclusão é literal, sem placeholder.
+	if len(args) != 4 {
+		t.Fatalf("len(args) = %d, want 4", len(args))
+	}
+}
+
 func TestGenreFilterIsCaseAndAccentInsensitive(t *testing.T) {
 	query, args := Filter{Genre: "drama", Limit: 10}.ListQuery("pt-BR", 1)
 	if !strings.Contains(query, "unaccent(g.name) ILIKE unaccent($3)") {
