@@ -59,6 +59,15 @@
   "form.save": {
     "other": "Save"
   },
+  "form.resync": {
+    "other": "Sync with TMDB"
+  },
+  "form.resync_hint": {
+    "other": "Pulls title, overview, year, runtime and poster without deleting the movie. Your rating and review stay."
+  },
+  "form.resync_title": {
+    "other": "TMDB data"
+  },
   "form.search_tmdb": {
     "other": "Search TMDB"
   },
@@ -346,6 +355,12 @@
   },
   "flash.saved": {
     "other": "Record saved."
+  },
+  "flash.resynced": {
+    "other": "Synced with TMDB."
+  },
+  "flash.resync_failed": {
+    "other": "Could not sync with TMDB."
   },
   "flash.undo": {
     "other": "Undo"

@@ -59,6 +59,15 @@
   "form.save": {
     "other": "Salvar"
   },
+  "form.resync": {
+    "other": "Sincronizar com o TMDB"
+  },
+  "form.resync_hint": {
+    "other": "Traz título, sinopse, ano, duração e pôster sem apagar o filme. Sua nota e resenha ficam."
+  },
+  "form.resync_title": {
+    "other": "Dados do TMDB"
+  },
   "form.search_tmdb": {
     "other": "Buscar no TMDB"
   },
@@ -346,6 +355,12 @@
   },
   "flash.saved": {
     "other": "Registro salvo."
+  },
+  "flash.resynced": {
+    "other": "Dados sincronizados com o TMDB."
+  },
+  "flash.resync_failed": {
+    "other": "Não deu para sincronizar com o TMDB."
   },
   "flash.undo": {
     "other": "Desfazer"

@@ -7,6 +7,7 @@
 <body>
 {{template "nav" .}}
 <main class="page" id="main">
+  {{template "flash" .}}
   <div class="page-head">
     <div>
       <p class="eyebrow"><a href="/movies/{{.Movie.ID}}">{{.Movie.Title}}</a></p>
@@ -52,6 +53,18 @@
       <a class="btn ghost" href="/movies/{{.Movie.ID}}">{{call .T "form.cancel"}}</a>
     </div>
   </form>
+
+  {{if .TMDBConfigured}}
+  <section class="panel" aria-labelledby="resync-title">
+    <h2 id="resync-title">{{call .T "form.resync_title"}}</h2>
+    <p class="field__hint">{{call .T "form.resync_hint"}}</p>
+    <form method="post" action="/movies/{{.Movie.ID}}/resync">
+      <div class="form-actions">
+        <button type="submit">{{call .T "form.resync"}}</button>
+      </div>
+    </form>
+  </section>
+  {{end}}
 
   <section class="panel" aria-labelledby="danger-title">
     <h2 id="danger-title">{{call .T "form.danger_title"}}</h2>

@@ -63,6 +63,8 @@ type fakeCatalog struct {
 	genres         []string
 	lastFilter     catalog.Filter
 	existing       *catalog.Movie
+	applied        catalog.MovieInput
+	appliedID      int64
 }
 
 func (f *fakeCatalog) List(_ context.Context, _ string, _ int64, filter catalog.Filter) ([]catalog.Movie, error) {
@@ -174,6 +176,12 @@ func (f *fakeCatalog) Create(_ context.Context, _ int64, in catalog.MovieInput) 
 }
 
 func (f *fakeCatalog) Update(context.Context, int64, catalog.MovieInput) error { return f.err }
+
+func (f *fakeCatalog) ApplyTMDB(_ context.Context, id int64, in catalog.MovieInput) error {
+	f.applied = in
+	f.appliedID = id
+	return f.err
+}
 
 func (f *fakeCatalog) Delete(_ context.Context, id int64) error {
 	f.deleted = id
@@ -2511,5 +2519,74 @@ func TestStaticAssetsAreVersioned(t *testing.T) {
 		if rec.Code != http.StatusOK || rec.Body.Len() == 0 {
 			t.Fatalf("GET %s = %d, want 200 com conteúdo", url, rec.Code)
 		}
+	}
+}
+
+func newServerWithSearch(t *testing.T, cat Catalog, search Searcher) *Server {
+	t.Helper()
+	bundle, err := i18n.New("pt-BR")
+	if err != nil {
+		t.Fatalf("i18n.New() error = %v", err)
+	}
+	srv, err := New(cat, search, fakeSettings{}, bundle, "pt-BR", 1, "", nil, false)
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	return srv
+}
+
+func TestResyncMovieUsesTMDBID(t *testing.T) {
+	cat := &fakeCatalog{movies: []catalog.Movie{{ID: 3, TMDBID: 99, Title: "Antigo", Year: 2000}}}
+	search := fakeSearch{movie: tmdb.Movie{
+		ID: 99, Title: "Novo título", OriginalTitle: "New Title", Overview: "Sinopse nova",
+		ReleaseDate: "2001-05-01", Runtime: 120, OriginalLanguage: "en",
+	}}
+	srv := newServerWithSearch(t, cat, search)
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/movies/3/resync", nil))
+
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/movies/3/edit?flash=resynced" {
+		t.Fatalf("status/Location = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if cat.appliedID != 3 {
+		t.Fatalf("ApplyTMDB id = %d, want 3", cat.appliedID)
+	}
+	if cat.applied.Title != "Novo título" || cat.applied.Overview != "Sinopse nova" || cat.applied.TMDBID != 99 {
+		t.Fatalf("dados aplicados = %+v", cat.applied)
+	}
+}
+
+func TestResyncMovieSearchesWhenTMDBIDMissing(t *testing.T) {
+	cat := &fakeCatalog{movies: []catalog.Movie{{ID: 4, Title: "Árvore", Year: 2000}}}
+	search := fakeSearch{
+		results: []tmdb.Movie{{ID: 7, Title: "Arvore", ReleaseDate: "1999-01-01"}, {ID: 8, Title: "Árvore", ReleaseDate: "2000-03-01"}},
+		movie:   tmdb.Movie{ID: 8, Title: "Árvore", OriginalTitle: "Tree", Overview: "Sinopse", ReleaseDate: "2000-03-01"},
+	}
+	srv := newServerWithSearch(t, cat, search)
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/movies/4/resync", nil))
+
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/movies/4/edit?flash=resynced" {
+		t.Fatalf("status/Location = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if cat.applied.TMDBID != 8 {
+		t.Fatalf("tmdb id = %d, want 8 (melhor correspondência)", cat.applied.TMDBID)
+	}
+}
+
+func TestResyncMovieFailureGoesBackToEdit(t *testing.T) {
+	cat := &fakeCatalog{movies: []catalog.Movie{{ID: 5, Title: "Filme", Year: 2000}}}
+	srv := newServerWithSearch(t, cat, fakeSearch{err: errors.New("tmdb fora")})
+
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/movies/5/resync", nil))
+
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/movies/5/edit?flash=resync_failed" {
+		t.Fatalf("status/Location = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if cat.appliedID != 0 {
+		t.Fatalf("não deveria aplicar dados em falha, id = %d", cat.appliedID)
 	}
 }

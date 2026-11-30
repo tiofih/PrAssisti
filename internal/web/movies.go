@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"html/template"
@@ -9,11 +10,13 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/tiofih/PrAssisti/internal/catalog"
 	"github.com/tiofih/PrAssisti/internal/markdown"
 	"github.com/tiofih/PrAssisti/internal/poster"
 	"github.com/tiofih/PrAssisti/internal/tmdb"
+	"golang.org/x/text/unicode/norm"
 )
 
 // sortOption é uma opção de ordenação. Ícone e URL são montados no servidor
@@ -373,13 +376,16 @@ func (s *Server) editMovieForm(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, s.bundle.T(locale, "err.load_movie"), http.StatusBadGateway)
 		return
 	}
+	flash, _, _, _ := s.flashFromQuery(locale, r)
 	s.render(w, r, "edit", pageData{
-		T:      s.bundle.Func(locale),
-		Locale: locale,
-		UserID: s.userIDFor(r),
-		Title:  s.bundle.T(locale, "form.edit"),
-		Nav:    "movies",
-		Movie:  movie,
+		T:              s.bundle.Func(locale),
+		Locale:         locale,
+		UserID:         s.userIDFor(r),
+		Title:          s.bundle.T(locale, "form.edit"),
+		Nav:            "movies",
+		Movie:          movie,
+		TMDBConfigured: s.tmdbConfigured(r.Context()),
+		Flash:          flash,
 		Form: catalog.MovieInput{
 			Title:    movie.Title,
 			Year:     movie.Year,
@@ -411,6 +417,128 @@ func (s *Server) updateMovie(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/movies/%d", id), http.StatusSeeOther)
+}
+
+// resyncMovie reescreve título/sinopse/ano/duração/pôster a partir do TMDB,
+// sem apagar e recadastrar o filme (e sem perder nota, resenha ou tags).
+func (s *Server) resyncMovie(w http.ResponseWriter, r *http.Request) {
+	locale := s.locale(r)
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	movie, err := s.cat.Get(r.Context(), locale, s.userIDFor(r), id)
+	if errors.Is(err, catalog.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		slog.Error("get movie for resync", "error", err)
+		http.Error(w, s.bundle.T(locale, "err.load_movie"), http.StatusBadGateway)
+		return
+	}
+
+	editURL := fmt.Sprintf("/movies/%d/edit", id)
+	if s.search == nil {
+		http.Redirect(w, r, editURL+"?flash=resync_failed", http.StatusSeeOther)
+		return
+	}
+
+	// Com tmdb_id, o ressync é direto. Sem, busca pelo título/ano e usa a
+	// melhor correspondência (filmes antigos/manuais ganham id no caminho).
+	tm := tmdb.Movie{ID: movie.TMDBID}
+	if tm.ID > 0 {
+		tm, err = s.search.Get(r.Context(), tm.ID)
+	} else {
+		var results []tmdb.Movie
+		results, err = s.search.Search(r.Context(), movie.Title, movie.Year)
+		if err == nil && len(results) == 0 && movie.Year > 0 {
+			results, err = s.search.Search(r.Context(), movie.Title, 0)
+		}
+		if err == nil {
+			if match, ok := pickTMDB(results, movie.Title, movie.Year); ok {
+				tm = match
+			} else {
+				err = catalog.ErrNotFound
+			}
+		}
+	}
+	if err == nil {
+		// O detalhe traz gêneros, duração e a sinopse completa — o resultado
+		// da busca não tem tudo.
+		var full tmdb.Movie
+		if full, err = s.search.Get(r.Context(), tm.ID); err == nil {
+			tm = full
+		} else {
+			err = nil // fica com o resultado da busca
+		}
+	}
+	if err != nil || tm.ID <= 0 {
+		slog.Warn("resync tmdb", "movie", id, "error", err)
+		http.Redirect(w, r, editURL+"?flash=resync_failed", http.StatusSeeOther)
+		return
+	}
+
+	if err := s.cat.ApplyTMDB(r.Context(), id, inputFromTMDB(tm)); err != nil {
+		slog.Error("apply tmdb", "movie", id, "error", err)
+		http.Redirect(w, r, editURL+"?flash=resync_failed", http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, editURL+"?flash=resynced", http.StatusSeeOther)
+}
+
+// tmdbConfigured diz se existe chave para a busca/ressync.
+func (s *Server) tmdbConfigured(ctx context.Context) bool {
+	if s.search == nil || s.cfg == nil {
+		return false
+	}
+	key, err := s.cfg.Get(ctx, tmdbKeyName)
+	return err == nil && key != ""
+}
+
+// pickTMDB escolhe o resultado mais próximo do título/ano. Empate fica com o
+// primeiro (o TMDB já ordena por relevância).
+func pickTMDB(results []tmdb.Movie, title string, year int) (tmdb.Movie, bool) {
+	want := foldTitle(title)
+	best, bestScore := -1, -1
+	for i, m := range results {
+		score := 0
+		if foldTitle(m.Title) == want || foldTitle(m.OriginalTitle) == want {
+			score += 10
+		}
+		if year > 0 && yearOfRelease(m.ReleaseDate) == year {
+			score += 5
+		}
+		if score > bestScore {
+			best, bestScore = i, score
+		}
+	}
+	if best < 0 {
+		return tmdb.Movie{}, false
+	}
+	return results[best], true
+}
+
+// foldTitle baixa caixa e remove acentos para comparar títulos.
+func foldTitle(s string) string {
+	s = norm.NFD.String(strings.ToLower(strings.TrimSpace(s)))
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.Is(unicode.Mn, r) {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+func yearOfRelease(date string) int {
+	if len(date) < 4 {
+		return 0
+	}
+	year, _ := strconv.Atoi(date[:4])
+	return year
 }
 
 func (s *Server) deleteMovie(w http.ResponseWriter, r *http.Request) {

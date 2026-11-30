@@ -55,7 +55,7 @@ func scanMovie(row scannable) (Movie, error) {
 		review                       string
 		spoiler                      bool
 	)
-	if err := row.Scan(&m.ID, &m.Title, &year, &runtime, &posterPath, &overview, &status, &rating, &review, &spoiler, &m.MediaType, &m.Tags); err != nil {
+	if err := row.Scan(&m.ID, &m.Title, &year, &runtime, &posterPath, &overview, &status, &rating, &review, &spoiler, &m.MediaType, &m.Tags, &m.TMDBID); err != nil {
 		return Movie{}, err
 	}
 	m.Year = year
@@ -266,6 +266,53 @@ WHERE id = $1`,
 INSERT INTO movie_titles (movie_id, locale, title) VALUES ($1, 'pt-BR', $2)
 ON CONFLICT (movie_id, locale) DO UPDATE SET title = EXCLUDED.title`, id, in.Title); err != nil {
 		return fmt.Errorf("update title: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+	s.invalidateLookups()
+	return nil
+}
+
+// ApplyTMDB atualiza a ficha com dados do TMDB sem apagar o filme.
+// Campos vazios do TMDB não apagam o que já estava salvo.
+func (s *Store) ApplyTMDB(ctx context.Context, id int64, in MovieInput) error {
+	in = in.Normalize()
+	if err := in.Validate(); err != nil {
+		return err
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	tag, err := tx.Exec(ctx, `
+UPDATE movies SET
+    original_title    = COALESCE(NULLIF($2, ''), original_title),
+    original_language = COALESCE(NULLIF($3, ''), original_language),
+    release_year      = COALESCE(NULLIF($4, 0), release_year),
+    runtime           = COALESCE(NULLIF($5, 0), runtime),
+    overview_pt       = COALESCE(NULLIF($6, ''), overview_pt),
+    poster_path       = COALESCE(NULLIF($7, ''), poster_path),
+    tmdb_id           = COALESCE(NULLIF($8, 0), tmdb_id),
+    updated_at        = now()
+WHERE id = $1`,
+		id, in.OriginalTitle, in.Language, in.Year, in.Runtime,
+		in.Overview, in.Poster, in.TMDBID)
+	if err != nil {
+		return fmt.Errorf("apply tmdb: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+
+	if _, err := tx.Exec(ctx, `
+INSERT INTO movie_titles (movie_id, locale, title) VALUES ($1, 'pt-BR', $2)
+ON CONFLICT (movie_id, locale) DO UPDATE SET title = EXCLUDED.title`, id, in.Title); err != nil {
+		return fmt.Errorf("apply tmdb title: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {

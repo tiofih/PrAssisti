@@ -21,6 +21,7 @@ var (
 
 type Movie struct {
 	ID        int64
+	TMDBID    int64
 	Title     string
 	Year      int
 	Runtime   int
@@ -240,7 +241,8 @@ const movieColumns = `
        COALESCE(m.media_type, 'movie') AS media_type,
        COALESCE((SELECT array_agg(t.name ORDER BY t.name)
                    FROM movie_tags mt JOIN tags t ON t.id = mt.tag_id
-                  WHERE mt.movie_id = m.id), '{}') AS tags`
+                  WHERE mt.movie_id = m.id), '{}') AS tags,
+       COALESCE(m.tmdb_id, 0) AS tmdb_id`
 
 // ListQuery devolve o SELECT com filtros aplicados. Locale e userID são os
 // dois primeiros argumentos; filtros e paginação vêm depois.
