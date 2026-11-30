@@ -486,8 +486,21 @@ func TestUpdateState(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("status = %d", rec.Code)
 	}
+	if loc := rec.Header().Get("Location"); loc != "/movies?flash=saved" {
+		t.Fatalf("Location = %q, want /movies?flash=saved", loc)
+	}
 	if fake.state.Status != "watched" || fake.state.Rating != 9 || !fake.state.Spoiler {
 		t.Fatalf("state = %+v", fake.state)
+	}
+}
+
+func TestMoviesShowsSavedFlash(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies?flash=saved", nil))
+
+	if !strings.Contains(rec.Body.String(), "Registro salvo.") {
+		t.Fatalf("flash de salvo não apareceu na listagem:\n%s", rec.Body.String())
 	}
 }
 

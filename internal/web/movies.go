@@ -91,6 +91,7 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 	}
 	norm := filter.Normalize()
 	norm.Limit = perPage
+	flash, flashUndo, flashKind, flashPos := s.flashFromQuery(locale, r)
 	data := pageData{
 		T:                 s.bundle.Func(locale),
 		Locale:            locale,
@@ -113,6 +114,10 @@ func (s *Server) movies(w http.ResponseWriter, r *http.Request) {
 		Page:              page,
 		HasPrev:           page > 1,
 		HasNext:           hasNext,
+		Flash:             flash,
+		FlashUndo:         flashUndo,
+		FlashKind:         flashKind,
+		FlashPos:          flashPos,
 	}
 	if data.HasPrev {
 		data.PrevURL = pageURL(r, page-1)
@@ -394,7 +399,9 @@ func (s *Server) updateState(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, s.errText(s.locale(r), err), http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/movies/%d?flash=saved", id), http.StatusSeeOther)
+	// Volta para a listagem em vez de recarregar a ficha: no Android o
+	// "voltar" do navegador caía na mesma página de novo.
+	http.Redirect(w, r, "/movies?flash=saved", http.StatusSeeOther)
 }
 
 func (s *Server) movie(w http.ResponseWriter, r *http.Request) {
