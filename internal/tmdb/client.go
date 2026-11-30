@@ -72,6 +72,18 @@ func (c *Client) Get(ctx context.Context, id int64) (Movie, error) {
 	if err := c.get(ctx, fmt.Sprintf("/movie/%d", id), values, &out); err != nil {
 		return Movie{}, err
 	}
+	// Sem tradução pt-BR o TMDB devolve overview vazio (não faz fallback
+	// sozinho). Sem isso a sinopse simplesmente não aparecia na ficha.
+	if strings.TrimSpace(out.Overview) == "" {
+		values.Set("language", "en-US")
+		var en Movie
+		if err := c.get(ctx, fmt.Sprintf("/movie/%d", id), values, &en); err == nil {
+			out.Overview = en.Overview
+			if out.Title == "" {
+				out.Title = en.Title
+			}
+		}
+	}
 	return out, nil
 }
 
