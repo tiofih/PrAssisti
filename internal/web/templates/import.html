@@ -28,6 +28,7 @@
         <dt>{{call $.T "import.not_found"}}</dt><dd>{{.Report.NotFound}}</dd>
         <dt>{{call $.T "import.failed"}}</dt><dd>{{.Report.Failed}}</dd>
       </dl>
+      {{if eq .Report.Imported 0}}<p class="alert" role="alert">{{call $.T "import.nothing_added"}}</p>{{end}}
       {{if .Truncated}}<p class="alert" role="alert">{{call $.T "import.truncated"}}</p>{{end}}
       {{if .Lines}}
         <details class="import-lines">

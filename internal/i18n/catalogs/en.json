@@ -817,5 +817,8 @@
   },
   "import.status_failed": {
     "other": "failed"
+  },
+  "import.nothing_added": {
+    "other": "Nothing was added — every item was already in the library or could not be found."
   }
 }

@@ -616,6 +616,39 @@ func TestImportUploadNetflixHistory(t *testing.T) {
 	}
 }
 
+func TestImportUploadWarnsWhenNothingAdded(t *testing.T) {
+	cat := &fakeCatalog{existing: &catalog.Movie{ID: 1, Title: "Bacurau"}}
+	search := fakeSearch{
+		results: []tmdb.Movie{{ID: 5, Title: "Bacurau", ReleaseDate: "2019-08-01"}},
+		movie:   tmdb.Movie{ID: 5, Title: "Bacurau", Overview: "Sinopse", ReleaseDate: "2019-08-01"},
+	}
+	settings := fakeSettings{values: map[string]string{"tmdb_api_key": "chave"}}
+	srv := newServerWithSettings(t, cat, search, settings)
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	part, err := mw.CreateFormFile("file", "ViewingActivity.csv")
+	if err != nil {
+		t.Fatalf("CreateFormFile: %v", err)
+	}
+	if _, err := part.Write([]byte("Title,Date\nBacurau,2020-01-01\n")); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	mw.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "/import", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "Nada foi adicionado") {
+		t.Fatalf("faltou o aviso de que nada foi adicionado:\n%s", rec.Body.String())
+	}
+}
+
 func TestQueuePage(t *testing.T) {
 	fake := &fakeCatalog{
 		current: []catalog.QueueItem{{MovieID: 1, Title: "Bacurau", Year: 2019}},

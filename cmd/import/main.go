@@ -119,6 +119,8 @@ func run() error {
 		report.Total, importedLabel, report.Imported, report.Skipped, report.NotFound, report.Failed)
 	if !*apply {
 		fmt.Println("dry-run: nada foi gravado (use --apply)")
+	} else if report.Imported == 0 {
+		fmt.Println("aviso: nada foi adicionado — todos os itens já estavam na biblioteca ou não foram encontrados")
 	}
 	if report.Failed > 0 {
 		return fmt.Errorf("%d entradas falharam", report.Failed)
