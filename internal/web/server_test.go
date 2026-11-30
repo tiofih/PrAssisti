@@ -963,7 +963,7 @@ func TestQueuePageHasDragHandles(t *testing.T) {
 	if !strings.Contains(body, `data-queue-list`) || !strings.Contains(body, `class="queue__grip" draggable="true"`) {
 		t.Fatalf("fila sem alça de arraste")
 	}
-	if !strings.Contains(body, `src="/static/queue.js"`) {
+	if !strings.Contains(body, `src="/static/queue.js?v=`) {
 		t.Fatalf("fila sem script de reordenação")
 	}
 	if js := getStatic(t, srv, "/static/queue.js"); !strings.Contains(js, "/queue/reorder") {
@@ -1844,7 +1844,7 @@ func TestMoviesPageHasScrollSentinel(t *testing.T) {
 	if !strings.Contains(body, `data-next="/movies?page=2"`) {
 		t.Fatalf("sentinela ausente ou sem a próxima página:\n%s", body)
 	}
-	if !strings.Contains(body, `src="/static/movies.js"`) {
+	if !strings.Contains(body, `src="/static/movies.js?v=`) {
 		t.Fatalf("página sem script de rolagem")
 	}
 	if js := getStatic(t, srv, "/static/movies.js"); !strings.Contains(js, "IntersectionObserver") {
@@ -2420,5 +2420,31 @@ func TestMoviesPageIsCapped(t *testing.T) {
 	}
 	if fake.lastFilter.Offset > catalog.MaxPage*catalog.DefaultLimit {
 		t.Fatalf("Offset = %d, acima do teto", fake.lastFilter.Offset)
+	}
+}
+
+// Deploy de CSS/JS tem que furar o cache do navegador: a página referencia
+// /static/arquivo?v=<hash>, e a URL com query continua servindo o arquivo.
+func TestStaticAssetsAreVersioned(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{movies: []catalog.Movie{{ID: 1, Title: "Bacurau"}}})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/movies", nil))
+	body := rec.Body.String()
+
+	for _, asset := range []string{"/static/app.css", "/static/movies.js"} {
+		start := strings.Index(body, asset+"?v=")
+		if start < 0 {
+			t.Fatalf("asset sem versão: %s\n%s", asset, body)
+		}
+		end := strings.Index(body[start:], `"`)
+		if end < 0 {
+			t.Fatalf("URL do asset sem fechamento")
+		}
+		url := body[start : start+end]
+		rec := httptest.NewRecorder()
+		srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, url, nil))
+		if rec.Code != http.StatusOK || rec.Body.Len() == 0 {
+			t.Fatalf("GET %s = %d, want 200 com conteúdo", url, rec.Code)
+		}
 	}
 }
