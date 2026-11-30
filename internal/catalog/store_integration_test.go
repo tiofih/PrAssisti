@@ -1135,3 +1135,60 @@ func TestLookupCacheInvalidatedOnWrite(t *testing.T) {
 		t.Fatalf("gêneros sumiram após Update: %v", genres)
 	}
 }
+
+// A ordenação alfabética ignora acento: "Árvore" fica junto de "Abacaxi",
+// não depois de "Zebra" (o banco em collation C ordena por byte).
+func TestTitleSortIgnoresAccents(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL não definido")
+	}
+	if err := db.CheckTestDatabase(url); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	defer resetSequences(t, pool)
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `TRUNCATE movies, users, genres, people, lists, tags, import_jobs RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, username) VALUES (1, 'tester')`); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	for i, title := range []string{"Zebra", "Árvore", "Abacaxi"} {
+		id := int64(i + 1)
+		if _, err := pool.Exec(ctx, `INSERT INTO movies (id, original_title) VALUES ($1, $2)`, id, title); err != nil {
+			t.Fatalf("insert movie %q: %v", title, err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO movie_titles (movie_id, locale, title) VALUES ($1, 'pt-BR', $2)`, id, title); err != nil {
+			t.Fatalf("insert title %q: %v", title, err)
+		}
+	}
+
+	store := NewStore(pool)
+	movies, err := store.List(ctx, "pt-BR", 1, Filter{Sort: "title", Limit: 10})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	got := make([]string, len(movies))
+	for i, m := range movies {
+		got[i] = m.Title
+	}
+	want := []string{"Abacaxi", "Árvore", "Zebra"}
+	for i := range want {
+		if i >= len(got) || got[i] != want[i] {
+			t.Fatalf("ordem = %v, want %v", got, want)
+		}
+	}
+}
