@@ -1,12 +1,14 @@
 package web
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
 	"html/template"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -290,11 +292,16 @@ func (f fakeSearch) GetSeason(_ context.Context, _ int64, season int) ([]tmdb.Ep
 
 func newServer(t *testing.T, cat Catalog) *Server {
 	t.Helper()
+	return newServerWithSettings(t, cat, nil, fakeSettings{})
+}
+
+func newServerWithSettings(t *testing.T, cat Catalog, search Searcher, settings SettingsStore) *Server {
+	t.Helper()
 	bundle, err := i18n.New("pt-BR")
 	if err != nil {
 		t.Fatalf("i18n.New() error = %v", err)
 	}
-	srv, err := New(cat, nil, fakeSettings{}, bundle, "pt-BR", 1, "", nil, false)
+	srv, err := New(cat, search, settings, bundle, "pt-BR", 1, "", nil, false)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -561,6 +568,92 @@ func TestMoviesShowsSavedFlash(t *testing.T) {
 
 	if !strings.Contains(rec.Body.String(), "Registro salvo.") {
 		t.Fatalf("flash de salvo não apareceu na listagem:\n%s", rec.Body.String())
+	}
+}
+
+func TestImportFormRequiresTMDB(t *testing.T) {
+	srv := newServer(t, &fakeCatalog{})
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/import", nil))
+
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Importar histórico") {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "Configure a chave do TMDB") {
+		t.Fatalf("form deveria avisar que falta a chave do TMDB:\n%s", rec.Body.String())
+	}
+}
+
+func TestImportUploadNetflixHistory(t *testing.T) {
+	cat := &fakeCatalog{}
+	search := fakeSearch{
+		results: []tmdb.Movie{{ID: 5, Title: "Bacurau", ReleaseDate: "2019-08-01"}},
+		movie:   tmdb.Movie{ID: 5, Title: "Bacurau", Overview: "Sinopse", ReleaseDate: "2019-08-01"},
+	}
+	settings := fakeSettings{values: map[string]string{"tmdb_api_key": "chave"}}
+	srv := newServerWithSettings(t, cat, search, settings)
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	part, err := mw.CreateFormFile("file", "ViewingActivity.csv")
+	if err != nil {
+		t.Fatalf("CreateFormFile: %v", err)
+	}
+	if _, err := part.Write([]byte("Title,Date\nBacurau,2020-01-01\nSérie X: Season 1: Episode 1,2020-01-02\n")); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	mw.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "/import", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if cat.created.Title != "Bacurau" || cat.created.TMDBID != 5 {
+		t.Fatalf("filme criado = %+v", cat.created)
+	}
+	if cat.state.Status != "watched" {
+		t.Fatalf("histórico deveria marcar como assistido: %+v", cat.state)
+	}
+	bodyText := rec.Body.String()
+	if !strings.Contains(bodyText, "Bacurau") || !strings.Contains(bodyText, "importado") {
+		t.Fatalf("resultado sem o filme importado:\n%s", bodyText)
+	}
+}
+
+func TestImportUploadWarnsWhenNothingAdded(t *testing.T) {
+	cat := &fakeCatalog{existing: &catalog.Movie{ID: 1, Title: "Bacurau"}}
+	search := fakeSearch{
+		results: []tmdb.Movie{{ID: 5, Title: "Bacurau", ReleaseDate: "2019-08-01"}},
+		movie:   tmdb.Movie{ID: 5, Title: "Bacurau", Overview: "Sinopse", ReleaseDate: "2019-08-01"},
+	}
+	settings := fakeSettings{values: map[string]string{"tmdb_api_key": "chave"}}
+	srv := newServerWithSettings(t, cat, search, settings)
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	part, err := mw.CreateFormFile("file", "ViewingActivity.csv")
+	if err != nil {
+		t.Fatalf("CreateFormFile: %v", err)
+	}
+	if _, err := part.Write([]byte("Title,Date\nBacurau,2020-01-01\n")); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	mw.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "/import", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "Nada foi adicionado") {
+		t.Fatalf("faltou o aviso de que nada foi adicionado:\n%s", rec.Body.String())
 	}
 }
 

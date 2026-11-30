@@ -1,0 +1,81 @@
+{{define "import"}}
+<!doctype html>
+<html lang="{{.Locale}}">
+<head>
+{{template "head" .}}
+</head>
+<body>
+{{template "nav" .}}
+<main class="page" id="main">
+  {{template "flash" .}}
+  <div class="page-head">
+    <div>
+      <h1>{{call .T "import.title"}}</h1>
+      <p>{{call .T "import.subtitle"}}</p>
+    </div>
+  </div>
+
+  {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
+
+  {{with .Import}}
+    <section class="panel" aria-labelledby="import-result-title">
+      <h2 id="import-result-title">{{call $.T "import.result_title"}}</h2>
+      <dl class="settings-list">
+        <dt>{{call $.T "import.source"}}</dt><dd>{{.Source}}</dd>
+        <dt>{{call $.T "import.total"}}</dt><dd>{{.Read}}</dd>
+        <dt>{{call $.T "import.imported"}}</dt><dd>{{.Report.Imported}}</dd>
+        <dt>{{call $.T "import.skipped"}}</dt><dd>{{.Report.Skipped}}</dd>
+        <dt>{{call $.T "import.not_found"}}</dt><dd>{{.Report.NotFound}}</dd>
+        <dt>{{call $.T "import.failed"}}</dt><dd>{{.Report.Failed}}</dd>
+      </dl>
+      {{if eq .Report.Imported 0}}<p class="alert" role="alert">{{call $.T "import.nothing_added"}}</p>{{end}}
+      {{if .Truncated}}<p class="alert" role="alert">{{call $.T "import.truncated"}}</p>{{end}}
+      {{if .Lines}}
+        <details class="import-lines">
+          <summary>{{call $.T "import.details"}}</summary>
+          <ul class="import-lines__list">
+            {{range .Lines}}
+              <li>
+                <span class="results__title">{{.Title}}{{if .Matched}} → {{.Matched}}{{end}}</span>
+                <span class="import-status import-status--{{.Class}}">{{.Status}}</span>
+                {{if .Detail}}<span class="field__hint">{{.Detail}}</span>{{end}}
+              </li>
+            {{end}}
+          </ul>
+        </details>
+      {{end}}
+    </section>
+  {{end}}
+
+  <section class="panel" aria-labelledby="import-upload-title">
+    <h2 id="import-upload-title">{{call .T "import.upload"}}</h2>
+    {{if .TMDBConfigured}}
+      <form method="post" action="/import" enctype="multipart/form-data">
+        <div class="field">
+          <label for="import-file">{{call .T "import.file"}}</label>
+          <input id="import-file" type="file" name="file" accept=".csv,text/csv" required>
+          <span class="field__hint">{{call .T "import.file_hint"}}</span>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn--primary">{{call .T "import.submit"}}</button>
+        </div>
+      </form>
+    {{else}}
+      <p class="field__hint">{{call .T "import.no_tmdb"}}</p>
+    {{end}}
+  </section>
+
+  <section class="panel" aria-labelledby="import-formats-title">
+    <h2 id="import-formats-title">{{call .T "import.formats_title"}}</h2>
+    <ul class="import-formats">
+      <li><strong>{{call .T "import.formats_netflix_t"}}</strong> {{call .T "import.formats_netflix"}}</li>
+      <li><strong>{{call .T "import.formats_imdb_t"}}</strong> {{call .T "import.formats_imdb"}}</li>
+      <li><strong>{{call .T "import.formats_letterboxd_t"}}</strong> {{call .T "import.formats_letterboxd"}}</li>
+    </ul>
+    <p class="field__hint">{{call .T "import.cli"}}</p>
+  </section>
+</main>
+{{template "foot" .}}
+</body>
+</html>
+{{end}}

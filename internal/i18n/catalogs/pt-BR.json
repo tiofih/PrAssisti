@@ -736,5 +736,104 @@
   },
   "settings.sessions_logout": {
     "other": "Sair de todos os dispositivos"
+  },
+  "nav.import": {
+    "other": "Importar"
+  },
+  "import.title": {
+    "other": "Importar histórico e listas"
+  },
+  "import.subtitle": {
+    "other": "Traga o que você já viu ou quer ver de outro serviço, sem digitar tudo."
+  },
+  "import.upload": {
+    "other": "Enviar arquivo CSV"
+  },
+  "import.file": {
+    "other": "Arquivo"
+  },
+  "import.file_hint": {
+    "other": "Exporte o CSV no serviço e envie aqui. O formato é detectado pelo cabeçalho."
+  },
+  "import.submit": {
+    "other": "Importar"
+  },
+  "import.no_tmdb": {
+    "other": "Configure a chave do TMDB em Configurações para importar."
+  },
+  "import.invalid_file": {
+    "other": "Não deu para ler o CSV. Use um arquivo exportado pelo serviço."
+  },
+  "import.empty": {
+    "other": "O arquivo não tem filmes aproveitáveis."
+  },
+  "import.result_title": {
+    "other": "Resultado"
+  },
+  "import.source": {
+    "other": "Detectado como"
+  },
+  "import.total": {
+    "other": "Linhas lidas"
+  },
+  "import.imported": {
+    "other": "Importados"
+  },
+  "import.skipped": {
+    "other": "Já estavam na biblioteca"
+  },
+  "import.not_found": {
+    "other": "Não encontrados no TMDB"
+  },
+  "import.failed": {
+    "other": "Falharam"
+  },
+  "import.truncated": {
+    "other": "O arquivo era grande: importamos as primeiras 500 linhas. Use o comando de terminal para o restante."
+  },
+  "import.details": {
+    "other": "Ver detalhes"
+  },
+  "import.formats_title": {
+    "other": "Formatos aceitos"
+  },
+  "import.formats_netflix_t": {
+    "other": "Netflix:"
+  },
+  "import.formats_netflix": {
+    "other": "ViewingActivity.csv (histórico de filmes e séries; episódios são identificados por temporada/nome/data)."
+  },
+  "import.formats_imdb_t": {
+    "other": "IMDb:"
+  },
+  "import.formats_imdb": {
+    "other": "watchlist exportada em CSV (séries ainda são ignoradas neste formato)."
+  },
+  "import.formats_letterboxd_t": {
+    "other": "Letterboxd:"
+  },
+  "import.formats_letterboxd": {
+    "other": "watchlist em CSV."
+  },
+  "import.cli": {
+    "other": "Arquivos grandes: go run ./cmd/import --file arquivo.csv --apply."
+  },
+  "import.status_imported": {
+    "other": "importado"
+  },
+  "import.status_would_import": {
+    "other": "seria importado"
+  },
+  "import.status_skipped": {
+    "other": "já existe"
+  },
+  "import.status_not_found": {
+    "other": "não encontrado"
+  },
+  "import.status_failed": {
+    "other": "falhou"
+  },
+  "import.nothing_added": {
+    "other": "Nada foi adicionado — todos os itens já estavam na biblioteca ou não foram encontrados."
   }
 }

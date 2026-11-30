@@ -186,6 +186,7 @@ internal/web        rotas, handlers e templates
 | GET/POST | `/login` | login (público) |
 | POST | `/logout` | encerra a sessão |
 | GET | `/stats` | estatísticas do usuário |
+| GET/POST | `/import` | importa histórico/lista de streaming em CSV |
 | GET | `/manifest.webmanifest` · `/sw.js` · `/icon.svg` | PWA (públicos) |
 
 ## Sync com o vault
@@ -266,6 +267,32 @@ Regra 3-way por hash (arquivo × banco × base sincronizada):
 | `export-file` | banco mudou (ou nota ausente): reescreve a nota |
 | `conflict` | mudou nos dois lados ou sem base: não sobrescreve, só reporta |
 | `noop` | hash igual |
+
+## Importar de streamings
+
+Netflix, IMDb e Letterboxd não têm API pública de histórico/lista; o caminho
+é exportar um CSV:
+
+- **Netflix**: Conta → Baixar suas informações → `ViewingActivity.csv`
+  (histórico de filmes e séries; episódios são identificados por
+  temporada/nome/data).
+- **IMDb**: Watchlist → Export (CSV; séries ainda são ignoradas neste formato).
+- **Letterboxd**: Settings → Import & Export → exportar a watchlist (CSV).
+
+Pela tela **`/import`** (upload, até 500 linhas) ou pela CLI para arquivos
+grandes:
+
+```bash
+go run ./cmd/import --file ViewingActivity.csv            # dry-run
+go run ./cmd/import --file ViewingActivity.csv --apply    # grava
+```
+
+O formato é detectado pelo cabeçalho. Cada título é casado com o TMDB por
+título + ano (com fallback sem acento). Filmes já existentes são pulados (o
+import não sobrescreve nota nem resenha). Séries são criadas com temporadas e
+episódios, e o episódio assistido é marcado quando dá para identificar
+(temporada + número/nome, ou data de exibição). Histórico entra como
+**assistido**; watchlist como **para ver**.
 
 ## Próximos passos
 

@@ -736,5 +736,104 @@
   },
   "settings.sessions_logout": {
     "other": "Sign out everywhere"
+  },
+  "nav.import": {
+    "other": "Import"
+  },
+  "import.title": {
+    "other": "Import history and watchlists"
+  },
+  "import.subtitle": {
+    "other": "Bring what you have watched or want to watch from another service without typing it all."
+  },
+  "import.upload": {
+    "other": "Upload a CSV file"
+  },
+  "import.file": {
+    "other": "File"
+  },
+  "import.file_hint": {
+    "other": "Export the CSV from the service and upload it here. The format is detected from the header."
+  },
+  "import.submit": {
+    "other": "Import"
+  },
+  "import.no_tmdb": {
+    "other": "Set the TMDB key in Settings to import."
+  },
+  "import.invalid_file": {
+    "other": "Could not read that CSV. Use a file exported by the service."
+  },
+  "import.empty": {
+    "other": "The file has no usable movies."
+  },
+  "import.result_title": {
+    "other": "Result"
+  },
+  "import.source": {
+    "other": "Detected as"
+  },
+  "import.total": {
+    "other": "Rows read"
+  },
+  "import.imported": {
+    "other": "Imported"
+  },
+  "import.skipped": {
+    "other": "Already in the library"
+  },
+  "import.not_found": {
+    "other": "Not found on TMDB"
+  },
+  "import.failed": {
+    "other": "Failed"
+  },
+  "import.truncated": {
+    "other": "The file was large: we imported the first 500 rows. Use the command-line tool for the rest."
+  },
+  "import.details": {
+    "other": "Show details"
+  },
+  "import.formats_title": {
+    "other": "Accepted formats"
+  },
+  "import.formats_netflix_t": {
+    "other": "Netflix:"
+  },
+  "import.formats_netflix": {
+    "other": "ViewingActivity.csv (movie and TV history; episodes are matched by season/name/date)."
+  },
+  "import.formats_imdb_t": {
+    "other": "IMDb:"
+  },
+  "import.formats_imdb": {
+    "other": "watchlist exported as CSV (TV series are still skipped in this format)."
+  },
+  "import.formats_letterboxd_t": {
+    "other": "Letterboxd:"
+  },
+  "import.formats_letterboxd": {
+    "other": "watchlist as CSV."
+  },
+  "import.cli": {
+    "other": "Large files: go run ./cmd/import --file file.csv --apply."
+  },
+  "import.status_imported": {
+    "other": "imported"
+  },
+  "import.status_would_import": {
+    "other": "would import"
+  },
+  "import.status_skipped": {
+    "other": "already exists"
+  },
+  "import.status_not_found": {
+    "other": "not found"
+  },
+  "import.status_failed": {
+    "other": "failed"
+  },
+  "import.nothing_added": {
+    "other": "Nothing was added — every item was already in the library or could not be found."
   }
 }
