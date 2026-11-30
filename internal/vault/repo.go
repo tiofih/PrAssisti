@@ -239,9 +239,19 @@ ON CONFLICT (movie_id, locale) DO UPDATE SET title = EXCLUDED.title`, id, f.Titl
 		status = "watched"
 	}
 	if _, err := tx.Exec(ctx, `
-INSERT INTO user_movies (user_id, movie_id, status) VALUES ($1, $2, $3)
-ON CONFLICT (user_id, movie_id) DO UPDATE SET status = EXCLUDED.status, updated_at = now()`,
-		userID, id, status); err != nil {
+INSERT INTO user_movies (user_id, movie_id, status, rating, review, review_spoiler)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (user_id, movie_id) DO UPDATE SET
+    status = EXCLUDED.status,
+    rating = COALESCE(user_movies.rating, EXCLUDED.rating),
+    review = COALESCE(NULLIF(user_movies.review, ''), EXCLUDED.review),
+    review_spoiler = CASE
+        WHEN NULLIF(user_movies.review, '') IS NULL
+        THEN user_movies.review_spoiler OR EXCLUDED.review_spoiler
+        ELSE user_movies.review_spoiler
+    END,
+    updated_at = now()`,
+		userID, id, status, nullIfZero(f.Rating), nullIfEmpty(f.Review), f.Spoiler); err != nil {
 		return 0, fmt.Errorf("upsert user movie: %w", err)
 	}
 

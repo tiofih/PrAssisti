@@ -29,13 +29,13 @@ docker compose --profile vault up -d
 | `tipo` | ⇄ | filmes / animacoes |
 | `ano` | ⇄ | |
 | `poster` | ⇄ | caminho no vault ou URL |
-| `nota` | → | 1–10, **só exportação** |
-| `resenha` | → | Markdown, **só exportação** |
-| `spoiler` | → | **só exportação** |
+| `nota` | ⇄ | 1–10; importa se o banco ainda não tem, app vence |
+| `resenha` | ⇄ | Markdown; importa se o banco ainda não tem, app vence |
+| `spoiler` | ⇄ | importa se o banco ainda não tem; app vence |
 | `media_type` | ⇄ | `series` marca a nota como série |
 | `- [x] T1E2` | ⇄ | checkbox de episódio no corpo: ida e volta |
 
-`nota`, `resenha` e `spoiler` são escritos ao gerar a nota a partir do banco, mas o import ignora: resenha é texto longo editado no app, e mesclar os dois lados exigiria um editor de resenha no Obsidian. O status, por ser um booleano, continua indo e voltando.
+`nota`, `resenha` e `spoiler` vão e voltam com uma regra: o import só preenche quando o banco ainda não tem valor; se o app já tem, a versão do app vence. Na exportação, se o banco está vazio, o valor do arquivo é preservado — assim um resync do TMDB (que muda metadados e pode disparar um export) não apaga o que só existia no `.md`. O status, por ser um booleano, continua indo e voltando.
 
 ## Série no corpo da nota
 

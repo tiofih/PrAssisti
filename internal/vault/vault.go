@@ -29,8 +29,13 @@ type Film struct {
 	Episodes    []EpisodeState
 	Type        string
 	Tags        []string
-	Hash        string
-	Content     string
+	// Nota/resenha/spoiler do frontmatter. São importados quando o banco
+	// ainda não tem valor; se o app já tem, o valor do app vence.
+	Rating  int
+	Review  string
+	Spoiler bool
+	Hash    string
+	Content string
 }
 
 var yearSuffixRe = regexp.MustCompile(`^(.*?)\s*\((\d{4})\)\s*$`)
@@ -101,6 +106,22 @@ func Load(root string) ([]Film, error) {
 	return films, nil
 }
 
+// PreserveReview mantém resenha/nota/spoiler da nota quando o banco ainda
+// não tem esses campos. Evita que o sync (por exemplo, depois de um resync do
+// TMDB que só mudou metadados) reexporte a nota e apague o que só existia no
+// arquivo.
+func PreserveReview(db *MovieState, f Film) {
+	if db.Review == "" {
+		if f.Review != "" {
+			db.Review = f.Review
+		}
+		db.Spoiler = db.Spoiler || f.Spoiler
+	}
+	if db.Rating == 0 && f.Rating > 0 {
+		db.Rating = f.Rating
+	}
+}
+
 // readInRoot lê um arquivo relativo à raiz do vault. Symlink que sai da raiz
 // (ou absoluto) volta erro — barra o sync em vez de ler o host.
 func readInRoot(rootFS *os.Root, rel string) ([]byte, error) {
@@ -131,6 +152,9 @@ func ParseNote(rel string, data []byte) (Film, error) {
 		Episodes:    episodeMarks(note),
 		Type:        stringField(note.Frontmatter, "tipo"),
 		Tags:        stringSliceField(note.Frontmatter, "tags"),
+		Rating:      intField(note.Frontmatter, "nota"),
+		Review:      stringField(note.Frontmatter, "resenha"),
+		Spoiler:     boolField(note.Frontmatter, "spoiler"),
 		Hash:        Hash(data),
 		Content:     string(data),
 	}
@@ -156,6 +180,31 @@ func ParseNote(rel string, data []byte) (Film, error) {
 		film.Type = "filmes"
 	}
 	return film, nil
+}
+
+func intField(fm map[string]any, key string) int {
+	switch v := fm[key].(type) {
+	case int:
+		return v
+	case int64:
+		return int(v)
+	case float64:
+		return int(v)
+	case string:
+		n, _ := strconv.Atoi(v)
+		return n
+	}
+	return 0
+}
+
+func boolField(fm map[string]any, key string) bool {
+	switch v := fm[key].(type) {
+	case bool:
+		return v
+	case string:
+		return v == "true" || v == "1"
+	}
+	return false
 }
 
 func stringField(fm map[string]any, key string) string {
