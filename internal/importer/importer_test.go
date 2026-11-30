@@ -3,14 +3,16 @@ package importer
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tiofih/PrAssisti/internal/catalog"
 	"github.com/tiofih/PrAssisti/internal/tmdb"
 )
 
-func TestParseNetflixSkipsSeriesAndDedupes(t *testing.T) {
+func TestParseNetflixKeepsSeriesAndDedupes(t *testing.T) {
 	csv := `Title,Date
 Bacurau,2020-01-01
 Bacurau,2020-02-02
@@ -24,14 +26,17 @@ Harry Potter and the Deathly Hallows: Part 1,2019-05-05
 	if source != SourceNetflix {
 		t.Fatalf("source = %q", source)
 	}
-	if len(entries) != 2 || entries[0].Title != "Bacurau" || entries[1].Title != "Harry Potter and the Deathly Hallows: Part 1" {
+	if len(entries) != 3 || entries[0].Title != "Bacurau" || entries[1].Title != "Série X: Season 1: Episode 1" {
 		t.Fatalf("entries = %+v", entries)
 	}
 	if !entries[0].Watched {
 		t.Fatal("histórico da Netflix deveria importar como assistido")
 	}
-	if len(skipped) != 1 || skipped[0].Reason != "series" {
-		t.Fatalf("skipped = %+v", skipped)
+	if got := entries[0].WatchedOn.Format("2006-01-02"); got != "2020-01-01" {
+		t.Fatalf("data = %s, want 2020-01-01", got)
+	}
+	if len(skipped) != 0 {
+		t.Fatalf("séries não são mais descartadas no parse: %+v", skipped)
 	}
 }
 
@@ -97,20 +102,29 @@ func TestPickPrefersAccentAndYear(t *testing.T) {
 		{ID: 1, Title: "Arvore", ReleaseDate: "1999-01-01"},
 		{ID: 2, Title: "Árvore", ReleaseDate: "2000-01-01"},
 	}
-	if got, ok := pick(results, "arvore", 2000); !ok || got.ID != 2 {
-		t.Fatalf("pick = %+v, want ID 2", got)
+	if got, score, ok := pick(results, "arvore", 2000); !ok || got.ID != 2 || score < 10 {
+		t.Fatalf("pick = %+v score=%d, want ID 2 com score alto", got, score)
 	}
 }
 
 // ---------- runner ----------
 
 type fakeSearch struct {
-	results []tmdb.Movie
-	movie   tmdb.Movie
-	err     error
+	results       []tmdb.Movie
+	byQuery       map[string][]tmdb.Movie
+	movie         tmdb.Movie
+	tvResults     []tmdb.TVShow
+	tvShow        tmdb.TVShow
+	tvShows       map[int64]tmdb.TVShow
+	seasons       map[int][]tmdb.Episode
+	seasonsByShow map[int64]map[int][]tmdb.Episode
+	err           error
 }
 
-func (f fakeSearch) Search(context.Context, string, int) ([]tmdb.Movie, error) {
+func (f fakeSearch) Search(_ context.Context, query string, _ int) ([]tmdb.Movie, error) {
+	if f.byQuery != nil {
+		return f.byQuery[query], f.err
+	}
 	return f.results, f.err
 }
 
@@ -118,14 +132,38 @@ func (f fakeSearch) Get(context.Context, int64) (tmdb.Movie, error) {
 	return f.movie, f.err
 }
 
+func (f fakeSearch) SearchTV(context.Context, string) ([]tmdb.TVShow, error) {
+	return f.tvResults, f.err
+}
+
+func (f fakeSearch) GetTV(_ context.Context, id int64) (tmdb.TVShow, error) {
+	if f.tvShows != nil {
+		return f.tvShows[id], f.err
+	}
+	return f.tvShow, f.err
+}
+
+func (f fakeSearch) GetSeason(_ context.Context, id int64, season int) ([]tmdb.Episode, error) {
+	if f.seasonsByShow != nil {
+		return f.seasonsByShow[id][season], f.err
+	}
+	return f.seasons[season], f.err
+}
+
 type fakeCat struct {
-	existing map[int64]bool
-	created  []catalog.MovieInput
-	states   []catalog.UserState
-	fail     error
+	existing        map[int64]bool
+	existingSeries  map[int64]int64
+	created         []catalog.MovieInput
+	states          []catalog.UserState
+	seriesCreated   []catalog.SeriesInput
+	watchedEpisodes []string
+	fail            error
 }
 
 func (f *fakeCat) ByTMDBID(_ context.Context, _ string, _ int64, tmdbID int64) (catalog.Movie, error) {
+	if id, ok := f.existingSeries[tmdbID]; ok {
+		return catalog.Movie{ID: id, MediaType: catalog.MediaSeries}, nil
+	}
 	if f.existing[tmdbID] {
 		return catalog.Movie{ID: 1}, nil
 	}
@@ -145,7 +183,23 @@ func (f *fakeCat) SetUserState(_ context.Context, _ int64, _ int64, st catalog.U
 	return f.fail
 }
 
-func TestRunImportsWatchedAndSkipsExisting(t *testing.T) {
+func (f *fakeCat) CreateSeries(_ context.Context, _ int64, in catalog.SeriesInput) (int64, error) {
+	if f.fail != nil {
+		return 0, f.fail
+	}
+	f.seriesCreated = append(f.seriesCreated, in)
+	return 100, nil
+}
+
+func (f *fakeCat) SetEpisodeWatched(_ context.Context, _ int64, seriesID int64, season, number int, _ bool) error {
+	if f.fail != nil {
+		return f.fail
+	}
+	f.watchedEpisodes = append(f.watchedEpisodes, fmt.Sprintf("%d-%d-%d", seriesID, season, number))
+	return nil
+}
+
+func TestRunImportsWatchedMovie(t *testing.T) {
 	search := fakeSearch{
 		results: []tmdb.Movie{{ID: 5, Title: "Bacurau", ReleaseDate: "2019-08-01"}},
 		movie:   tmdb.Movie{ID: 5, Title: "Bacurau", Overview: "Sinopse", ReleaseDate: "2019-08-01"},
@@ -162,6 +216,93 @@ func TestRunImportsWatchedAndSkipsExisting(t *testing.T) {
 	}
 	if cat.created[0].Overview != "Sinopse" || cat.created[0].TMDBID != 5 {
 		t.Fatalf("movie input = %+v", cat.created[0])
+	}
+}
+
+func TestMovieMatchFallsBackToUnaccentedQuery(t *testing.T) {
+	e := Entry{Title: "A Família Mitchell e a Revolta das Máquinas", Watched: true}
+	search := fakeSearch{byQuery: map[string][]tmdb.Movie{
+		fold(e.Title): {{ID: 501929, Title: "A Família Mitchell e a Revolta das Máquinas", ReleaseDate: "2021-04-22"}},
+	}}
+	runner := Runner{Search: search}
+	movie, ok, err := runner.matchMovie(context.Background(), e)
+	if err != nil || !ok {
+		t.Fatalf("matchMovie = %v, %v, %v", movie, ok, err)
+	}
+	if movie.ID != 501929 {
+		t.Fatalf("id = %d, want 501929", movie.ID)
+	}
+}
+
+func TestMatchEpisodeBySeasonAndName(t *testing.T) {
+	seasons := []catalog.Season{{Number: 3, Episodes: []catalog.Episode{{Season: 3, Number: 3, Name: "Vagalumes"}}}}
+	if ep, ok := matchEpisode(Entry{Title: "Teen Wolf: Temporada 3: Vagalumes"}, seasons); !ok || ep.Number != 3 {
+		t.Fatalf("matchEpisode = %+v, %v", ep, ok)
+	}
+}
+
+func TestMatchEpisodeByLastSegment(t *testing.T) {
+	seasons := []catalog.Season{{Number: 6, Episodes: []catalog.Episode{
+		{Season: 6, Number: 11, Name: "Frightening Monsters, Parte 3"},
+	}}}
+	entry := Entry{Title: "STEEL BALL RUN JoJo’s Bizarre Adventure: 2.ª–3.ª ETAPA: Frightening Monsters, Parte 3"}
+	if ep, ok := matchEpisode(entry, seasons); !ok || ep.Number != 11 {
+		t.Fatalf("matchEpisode = %+v, %v", ep, ok)
+	}
+}
+
+func TestMatchEpisodeByAirDate(t *testing.T) {
+	seasons := []catalog.Season{{Number: 34, Episodes: []catalog.Episode{
+		{Season: 34, Number: 44, Name: "Episódio 44", AirDate: "2026-11-02"},
+	}}}
+	entry := Entry{Title: "Raw: 2026: 2 de novembro de 2026", WatchedOn: time.Date(2026, 11, 8, 0, 0, 0, 0, time.UTC)}
+	if ep, ok := matchEpisode(entry, seasons); !ok || ep.Number != 44 {
+		t.Fatalf("matchEpisode = %+v, %v", ep, ok)
+	}
+}
+
+func TestRunImportsSeriesAndMarksEpisode(t *testing.T) {
+	show := tmdb.TVShow{ID: 77, Name: "Lobo Adolescente", Seasons: []tmdb.Season{{Number: 1, EpisodeCount: 1}}}
+	search := fakeSearch{
+		tvResults: []tmdb.TVShow{{ID: 77, Name: "Lobo Adolescente"}},
+		tvShow:    show,
+		seasons:   map[int][]tmdb.Episode{1: {{Number: 1, Name: "Lua dos lobos"}}},
+	}
+	cat := &fakeCat{existing: map[int64]bool{}}
+	runner := Runner{Cat: cat, Search: search, Locale: "pt-BR", Write: true, Workers: 1}
+
+	report := runner.Run(context.Background(), 1, []Entry{
+		{Title: "Teen Wolf: Temporada 1: Lua dos lobos", Watched: true},
+	})
+
+	if report.Imported != 1 {
+		t.Fatalf("report = %+v", report)
+	}
+	if len(cat.seriesCreated) != 1 || cat.seriesCreated[0].TMDBID != 77 {
+		t.Fatalf("série criada = %+v", cat.seriesCreated)
+	}
+	if len(cat.watchedEpisodes) != 1 || cat.watchedEpisodes[0] != "100-1-1" {
+		t.Fatalf("episódios marcados = %v", cat.watchedEpisodes)
+	}
+}
+
+func TestRunSeriesPrefersCandidateWithMatchingEpisode(t *testing.T) {
+	old := tmdb.TVShow{ID: 1, Name: "Rebelde", Seasons: []tmdb.Season{{Number: 1, EpisodeCount: 1}}}
+	right := tmdb.TVShow{ID: 2, Name: "Rebelde", Seasons: []tmdb.Season{{Number: 1, EpisodeCount: 1}}}
+	search := fakeSearch{
+		tvResults: []tmdb.TVShow{{ID: 1, Name: "Rebelde"}, {ID: 2, Name: "Rebelde"}},
+		tvShows:   map[int64]tmdb.TVShow{1: old, 2: right},
+		seasonsByShow: map[int64]map[int][]tmdb.Episode{
+			1: {1: {{Number: 1, Name: "Sejam todes bem-vindes"}}},
+			2: {1: {{Number: 1, Name: "Capítulo 1"}}},
+		},
+	}
+	cat := &fakeCat{existing: map[int64]bool{}}
+	runner := Runner{Cat: cat, Search: search, Locale: "pt-BR", Write: true, Workers: 1}
+
+	report := runner.Run(context.Background(), 1, []Entry{{Title: "Rebelde: Capítulo 1", Watched: true}})
+	if report.Imported != 1 || len(cat.seriesCreated) != 1 || cat.seriesCreated[0].TMDBID != 2 {
+		t.Fatalf("report=%+v séries=%+v", report, cat.seriesCreated)
 	}
 }
 

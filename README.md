@@ -274,8 +274,9 @@ Netflix, IMDb e Letterboxd não têm API pública de histórico/lista; o caminho
 é exportar um CSV:
 
 - **Netflix**: Conta → Baixar suas informações → `ViewingActivity.csv`
-  (histórico; séries são ignoradas por enquanto).
-- **IMDb**: Watchlist → Export (CSV).
+  (histórico de filmes e séries; episódios são identificados por
+  temporada/nome/data).
+- **IMDb**: Watchlist → Export (CSV; séries ainda são ignoradas neste formato).
 - **Letterboxd**: Settings → Import & Export → exportar a watchlist (CSV).
 
 Pela tela **`/import`** (upload, até 500 linhas) ou pela CLI para arquivos
@@ -287,8 +288,11 @@ go run ./cmd/import --file ViewingActivity.csv --apply    # grava
 ```
 
 O formato é detectado pelo cabeçalho. Cada título é casado com o TMDB por
-título + ano; filmes já existentes são pulados (o import não sobrescreve nota
-nem resenha). Histórico entra como **assistido**; watchlist como **para ver**.
+título + ano (com fallback sem acento). Filmes já existentes são pulados (o
+import não sobrescreve nota nem resenha). Séries são criadas com temporadas e
+episódios, e o episódio assistido é marcado quando dá para identificar
+(temporada + número/nome, ou data de exibição). Histórico entra como
+**assistido**; watchlist como **para ver**.
 
 ## Próximos passos
 

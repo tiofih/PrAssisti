@@ -786,13 +786,13 @@
     "other": "Netflix:"
   },
   "import.formats_netflix": {
-    "other": "ViewingActivity.csv (history; TV series are skipped for now)."
+    "other": "ViewingActivity.csv (movie and TV history; episodes are matched by season/name/date)."
   },
   "import.formats_imdb_t": {
     "other": "IMDb:"
   },
   "import.formats_imdb": {
-    "other": "watchlist exported as CSV (TV series are skipped for now)."
+    "other": "watchlist exported as CSV (TV series are still skipped in this format)."
   },
   "import.formats_letterboxd_t": {
     "other": "Letterboxd:"
