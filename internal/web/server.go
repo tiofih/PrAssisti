@@ -3,7 +3,9 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"errors"
 	"html/template"
 	"log/slog"
@@ -80,6 +82,22 @@ var templateFS embed.FS
 
 //go:embed static/*
 var staticFS embed.FS
+
+// staticVersions dá um hash curto do conteúdo de cada CSS/JS. A URL vira
+// /static/app.css?v=<hash>, então um deploy muda a URL e fura o cache do
+// navegador e do service worker.
+func staticVersions() map[string]string {
+	versions := make(map[string]string, 5)
+	for _, name := range []string{"app.css", "app.js", "movies.js", "queue.js", "series.js"} {
+		data, err := staticFS.ReadFile("static/" + name)
+		if err != nil {
+			continue
+		}
+		sum := sha256.Sum256(data)
+		versions["/static/"+name] = hex.EncodeToString(sum[:8])
+	}
+	return versions
+}
 
 // KeySetter é implementado por quem consegue trocar a chave do TMDB em
 // runtime (tmdb.Source).
@@ -187,7 +205,17 @@ type pageData struct {
 }
 
 func New(cat Catalog, search Searcher, settingsStore SettingsStore, bundle *i18n.Bundle, defaultLocale string, userID int64, posterDir string, authStore Authenticator, cookieSecure bool) (*Server, error) {
+	assets := staticVersions()
 	tpl, err := template.New("").Funcs(template.FuncMap{
+		// asset põe o hash do conteúdo na URL (?v=...). Sem isso, o CSS/JS
+		// antigo fica no cache do navegador (1h) e no service worker, e um
+		// deploy não chega em quem já abriu o app.
+		"asset": func(path string) string {
+			if v := assets[path]; v != "" {
+				return path + "?v=" + v
+			}
+			return path
+		},
 		// pct devolve a largura relativa de uma barra de estatística.
 		"pct": func(n, max int) int {
 			if max <= 0 || n <= 0 {
