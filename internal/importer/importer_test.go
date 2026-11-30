@@ -286,6 +286,31 @@ func TestRunImportsSeriesAndMarksEpisode(t *testing.T) {
 	}
 }
 
+func TestRunExistingSeriesIsSkippedButMarksEpisode(t *testing.T) {
+	show := tmdb.TVShow{ID: 77, Name: "Lobo Adolescente", Seasons: []tmdb.Season{{Number: 1, EpisodeCount: 1}}}
+	search := fakeSearch{
+		tvResults: []tmdb.TVShow{{ID: 77, Name: "Lobo Adolescente"}},
+		tvShow:    show,
+		seasons:   map[int][]tmdb.Episode{1: {{Number: 1, Name: "Lua dos lobos"}}},
+	}
+	cat := &fakeCat{existing: map[int64]bool{}, existingSeries: map[int64]int64{77: 55}}
+	runner := Runner{Cat: cat, Search: search, Locale: "pt-BR", Write: true, Workers: 1}
+
+	report := runner.Run(context.Background(), 1, []Entry{
+		{Title: "Teen Wolf: Temporada 1: Lua dos lobos", Watched: true},
+	})
+
+	if report.Imported != 0 || report.Skipped != 1 {
+		t.Fatalf("série existente deveria contar como skipped: %+v", report)
+	}
+	if len(cat.seriesCreated) != 0 {
+		t.Fatalf("não deveria recriar a série: %+v", cat.seriesCreated)
+	}
+	if len(cat.watchedEpisodes) != 1 || cat.watchedEpisodes[0] != "55-1-1" {
+		t.Fatalf("episódio não foi marcado na série existente: %v", cat.watchedEpisodes)
+	}
+}
+
 func TestRunSeriesPrefersCandidateWithMatchingEpisode(t *testing.T) {
 	old := tmdb.TVShow{ID: 1, Name: "Rebelde", Seasons: []tmdb.Season{{Number: 1, EpisodeCount: 1}}}
 	right := tmdb.TVShow{ID: 2, Name: "Rebelde", Seasons: []tmdb.Season{{Number: 1, EpisodeCount: 1}}}

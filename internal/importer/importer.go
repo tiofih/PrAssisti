@@ -536,38 +536,52 @@ func (rn Runner) importSeriesGroup(ctx context.Context, userID int64, prefix str
 		return
 	}
 
-	seriesID, err := rn.ensureSeries(ctx, userID, best)
+	seriesID, created, err := rn.ensureSeries(ctx, userID, best)
 	if err != nil {
 		markSeriesFailed(lines, entries, idxs, err)
 		return
 	}
+	status := StatusSkipped
+	baseDetail := "série já existia"
+	if created {
+		status = StatusImported
+		baseDetail = ""
+	}
 	for _, idx := range idxs {
 		ep, ok := best.matched[idx]
 		if !ok {
-			lines[idx] = Line{Entry: entries[idx], Matched: best.show.Name, Status: StatusImported,
-				Detail: "série importada; episódio não identificado"}
+			detail := "episódio não identificado"
+			if baseDetail != "" {
+				detail = baseDetail + "; " + detail
+			}
+			lines[idx] = Line{Entry: entries[idx], Matched: best.show.Name, Status: status, Detail: detail}
 			continue
 		}
 		if err := rn.Cat.SetEpisodeWatched(ctx, userID, seriesID, ep.Season, ep.Number, true); err != nil {
 			lines[idx] = Line{Entry: entries[idx], Matched: best.show.Name, Status: StatusFailed, Detail: err.Error()}
 			continue
 		}
-		lines[idx] = Line{Entry: entries[idx], Matched: episodeLabel(best.show.Name, ep), Status: StatusImported}
+		detail := baseDetail
+		if detail != "" {
+			detail += "; episódio marcado"
+		}
+		lines[idx] = Line{Entry: entries[idx], Matched: episodeLabel(best.show.Name, ep), Status: status, Detail: detail}
 	}
 }
 
-func (rn Runner) ensureSeries(ctx context.Context, userID int64, m seriesMatch) (int64, error) {
+func (rn Runner) ensureSeries(ctx context.Context, userID int64, m seriesMatch) (int64, bool, error) {
 	existing, err := rn.Cat.ByTMDBID(ctx, rn.Locale, userID, m.show.ID)
 	if err == nil {
 		if existing.MediaType != catalog.MediaSeries {
-			return 0, fmt.Errorf("TMDB devolveu série, mas o id %d já é filme no catálogo", m.show.ID)
+			return 0, false, fmt.Errorf("TMDB devolveu série, mas o id %d já é filme no catálogo", m.show.ID)
 		}
-		return existing.ID, nil
+		return existing.ID, false, nil
 	}
 	if !isNotFound(err) {
-		return 0, err
+		return 0, false, err
 	}
-	return rn.Cat.CreateSeries(ctx, userID, seriesInput(m.show, m.seasons))
+	id, err := rn.Cat.CreateSeries(ctx, userID, seriesInput(m.show, m.seasons))
+	return id, err == nil, err
 }
 
 func markSeriesFailed(lines []Line, entries []Entry, idxs []int, err error) {
