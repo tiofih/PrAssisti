@@ -62,68 +62,68 @@
     </nav>
 
     <details class="more-panel"{{if .TextFilterCount}} open{{end}}>
-      <summary class="more-panel__toggle">
+      <summary class="more-panel__toggle" aria-controls="more-filters">
         <span class="more-panel__icon">{{icon "funnel"}}</span>
         {{call .T "filter.more"}}{{if .TextFilterCount}} <span class="filter-count">{{.TextFilterCount}}</span>{{end}}
       </summary>
-
-      <form class="filters" method="get" action="/movies" role="search">
-        <input type="hidden" name="status" value="{{.Filter.Status}}">
-        <input type="hidden" name="sort" value="{{.Filter.Sort}}">
-
-        <div class="filters__row">
-          <div class="field field--search">
-            <label for="f-q">{{call .T "filter.search"}}</label>
-            <input id="f-q" name="q" type="search" value="{{.Filter.Query}}" placeholder="{{call .T "filter.search_ph"}}">
-          </div>
-          <div class="field">
-            <label for="f-genre">{{call .T "filter.genre"}}</label>
-            <input id="f-genre" name="genre" value="{{.Filter.Genre}}" list="genre-list" placeholder="{{call .T "filter.genre_ph"}}" autocomplete="off">
-            <datalist id="genre-list">
-              {{range .Genres}}<option value="{{.}}">{{end}}
-            </datalist>
-          </div>
-        </div>
-
-        <div class="filters__row filters__row--sub">
-          <div class="field">
-            <label for="f-year-from">{{call .T "filter.year_from"}}</label>
-            <input id="f-year-from" name="year_from" type="number" min="1888" max="2100" value="{{if .Filter.YearFrom}}{{.Filter.YearFrom}}{{end}}" placeholder="1990">
-          </div>
-          <div class="field">
-            <label for="f-year-to">{{call .T "filter.year_to"}}</label>
-            <input id="f-year-to" name="year_to" type="number" min="1888" max="2100" value="{{if .Filter.YearTo}}{{.Filter.YearTo}}{{end}}" placeholder="2026">
-          </div>
-          <div class="field">
-            <label for="f-min-rating">{{call .T "filter.min_rating"}}</label>
-            <input id="f-min-rating" name="min_rating" type="number" min="1" max="10" value="{{if .Filter.MinRating}}{{.Filter.MinRating}}{{end}}" placeholder="7">
-          </div>
-        </div>
-
-        <div class="filters__row">
-          <div class="field">
-            <label for="f-tag">{{call .T "filter.tag"}}</label>
-            <input id="f-tag" name="tag" value="{{if .Filter.Tags}}{{index .Filter.Tags 0}}{{end}}" list="all-tags" placeholder="{{call .T "filter.tag_ph"}}" autocomplete="off">
-            <datalist id="all-tags">
-              {{range .Tags}}<option value="{{.}}">{{end}}
-            </datalist>
-          </div>
-          <div class="field">
-            <label for="f-director">{{call .T "filter.director"}}</label>
-            <input id="f-director" name="director" value="{{.Filter.Director}}" placeholder="{{call .T "filter.director_ph"}}" autocomplete="off">
-          </div>
-          <div class="field">
-            <label for="f-actor">{{call .T "filter.actor"}}</label>
-            <input id="f-actor" name="actor" value="{{.Filter.Actor}}" placeholder="{{call .T "filter.actor_ph"}}" autocomplete="off">
-          </div>
-        </div>
-
-        <div class="filters__row filters__row--actions">
-          {{if .Filtered}}<a class="btn ghost" href="/movies">{{call .T "filter.clear"}}</a>{{end}}
-          <button type="submit" class="btn--primary">{{call .T "filter.apply"}}</button>
-        </div>
-      </form>
     </details>
+
+    <form id="more-filters" class="filters" method="get" action="/movies" role="search">
+      <input type="hidden" name="status" value="{{.Filter.Status}}">
+      <input type="hidden" name="sort" value="{{.Filter.Sort}}">
+
+      <div class="filters__row">
+        <div class="field field--search">
+          <label for="f-q">{{call .T "filter.search"}}</label>
+          <input id="f-q" name="q" type="search" value="{{.Filter.Query}}" placeholder="{{call .T "filter.search_ph"}}">
+        </div>
+        <div class="field">
+          <label for="f-genre">{{call .T "filter.genre"}}</label>
+          <input id="f-genre" name="genre" value="{{.Filter.Genre}}" list="genre-list" placeholder="{{call .T "filter.genre_ph"}}" autocomplete="off">
+          <datalist id="genre-list">
+            {{range .Genres}}<option value="{{.}}">{{end}}
+          </datalist>
+        </div>
+      </div>
+
+      <div class="filters__row filters__row--sub">
+        <div class="field">
+          <label for="f-year-from">{{call .T "filter.year_from"}}</label>
+          <input id="f-year-from" name="year_from" type="number" min="1888" max="2100" value="{{if .Filter.YearFrom}}{{.Filter.YearFrom}}{{end}}" placeholder="1990">
+        </div>
+        <div class="field">
+          <label for="f-year-to">{{call .T "filter.year_to"}}</label>
+          <input id="f-year-to" name="year_to" type="number" min="1888" max="2100" value="{{if .Filter.YearTo}}{{.Filter.YearTo}}{{end}}" placeholder="2026">
+        </div>
+        <div class="field">
+          <label for="f-min-rating">{{call .T "filter.min_rating"}}</label>
+          <input id="f-min-rating" name="min_rating" type="number" min="1" max="10" value="{{if .Filter.MinRating}}{{.Filter.MinRating}}{{end}}" placeholder="7">
+        </div>
+      </div>
+
+      <div class="filters__row">
+        <div class="field">
+          <label for="f-tag">{{call .T "filter.tag"}}</label>
+          <input id="f-tag" name="tag" value="{{if .Filter.Tags}}{{index .Filter.Tags 0}}{{end}}" list="all-tags" placeholder="{{call .T "filter.tag_ph"}}" autocomplete="off">
+          <datalist id="all-tags">
+            {{range .Tags}}<option value="{{.}}">{{end}}
+          </datalist>
+        </div>
+        <div class="field">
+          <label for="f-director">{{call .T "filter.director"}}</label>
+          <input id="f-director" name="director" value="{{.Filter.Director}}" placeholder="{{call .T "filter.director_ph"}}" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="f-actor">{{call .T "filter.actor"}}</label>
+          <input id="f-actor" name="actor" value="{{.Filter.Actor}}" placeholder="{{call .T "filter.actor_ph"}}" autocomplete="off">
+        </div>
+      </div>
+
+      <div class="filters__row filters__row--actions">
+        {{if .Filtered}}<a class="btn ghost" href="/movies">{{call .T "filter.clear"}}</a>{{end}}
+        <button type="submit" class="btn--primary">{{call .T "filter.apply"}}</button>
+      </div>
+    </form>
   </div>
 
   {{template "movie-cards" .}}
