@@ -436,7 +436,7 @@ func TestMovieLocaleEnglish(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), "Movie Backlog") {
+	if !strings.Contains(rec.Body.String(), "PrAssisti") {
 		t.Fatalf("esperava tradução en:\n%s", rec.Body.String())
 	}
 }
@@ -865,10 +865,10 @@ func TestLocaleNegotiation(t *testing.T) {
 		header string
 		want   string
 	}{
-		{"pt-BR,pt;q=0.9,en;q=0.8", "Entrar — Backlog de Filmes"},
-		{"en-US,en;q=0.9,pt-BR;q=0.8", "Sign in — Movie Backlog"},
-		{"en-US;q=0.9,en;q=0.8,pt-BR;q=0.95", "Entrar — Backlog de Filmes"},
-		{"fr-FR,fr;q=0.9", "Entrar — Backlog de Filmes"},
+		{"pt-BR,pt;q=0.9,en;q=0.8", "Entrar — PrAssisti"},
+		{"en-US,en;q=0.9,pt-BR;q=0.8", "Sign in — PrAssisti"},
+		{"en-US;q=0.9,en;q=0.8,pt-BR;q=0.95", "Entrar — PrAssisti"},
+		{"fr-FR,fr;q=0.9", "Entrar — PrAssisti"},
 	}
 	for _, tc := range cases {
 		req := httptest.NewRequest(http.MethodGet, "/login", nil)
@@ -906,7 +906,7 @@ func TestSetLangPersistsCookie(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: "lang", Value: "en"})
 	rec = httptest.NewRecorder()
 	srv.Routes().ServeHTTP(rec, req)
-	if !strings.Contains(rec.Body.String(), "Sign in — Movie Backlog") {
+	if !strings.Contains(rec.Body.String(), "Sign in — PrAssisti") {
 		t.Fatalf("esperava en com cookie")
 	}
 }

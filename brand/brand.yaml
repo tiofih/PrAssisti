@@ -1,0 +1,28 @@
+schema_version: 1
+slug: prassisti
+name: PrAssisti
+one_liner: Biblioteca self-hosted de filmes e séries, com metadados do TMDB, sync em Markdown e uma fila que funciona.
+tagline: Seu cinema particular.
+archetype: O Curador
+status: active
+stage: early / open-source
+industry: Self-hosted software · media tracking
+languages: [pt-BR, en]
+links:
+  domain: ""
+  repo: https://github.com/tiofih/PrAssisti
+created: 2026-11-30
+updated: 2026-11-30
+version: 1
+artifacts:
+  context: true
+  naming: false
+  strategy: false
+  architecture: false
+  identity: true
+  voice: true
+  messaging: true
+  positioning: false
+  story: false
+  guidelines: false
+  audit: false

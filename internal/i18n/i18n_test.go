@@ -7,10 +7,10 @@ func TestTranslate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	if got := b.T("pt-BR", "app.title"); got != "Backlog de Filmes" {
+	if got := b.T("pt-BR", "app.title"); got != "PrAssisti" {
 		t.Fatalf("pt-BR = %q", got)
 	}
-	if got := b.T("en", "app.title"); got != "Movie Backlog" {
+	if got := b.T("en", "app.title"); got != "PrAssisti" {
 		t.Fatalf("en = %q", got)
 	}
 	if got := b.T("en", "missing.key"); got != "missing.key" {

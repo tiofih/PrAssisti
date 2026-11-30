@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="600" viewBox="0 0 1600 600" role="img" aria-label="PrAssisti">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#171512"/>
+      <stop offset="0.55" stop-color="#1d1a16"/>
+      <stop offset="1" stop-color="#272420"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.78" cy="0.32" r="0.6">
+      <stop offset="0" stop-color="#e8b163" stop-opacity="0.30"/>
+      <stop offset="0.45" stop-color="#e8b163" stop-opacity="0.07"/>
+      <stop offset="1" stop-color="#e8b163" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="beam" x1="1" y1="0.1" x2="0" y2="0.9">
+      <stop offset="0" stop-color="#f4c98a" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#f4c98a" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.03"/></feComponentTransfer>
+    </filter>
+  </defs>
+
+  <rect width="1600" height="600" fill="url(#bg)"/>
+  <rect width="1600" height="600" fill="url(#glow)"/>
+  <polygon points="1600,0 1600,240 260,600 0,600" fill="url(#beam)"/>
+
+  <!-- marca: tira de filme com lente -->
+  <g transform="translate(96,168) scale(0.82)">
+    <rect x="0" y="0" width="280" height="210" rx="20" fill="#e8b163"/>
+    <g fill="#171512">
+      <rect x="24" y="24" width="26" height="26"/>
+      <rect x="24" y="80" width="26" height="26"/>
+      <rect x="24" y="136" width="26" height="26"/>
+      <rect x="230" y="24" width="26" height="26"/>
+      <rect x="230" y="80" width="26" height="26"/>
+      <rect x="230" y="136" width="26" height="26"/>
+      <circle cx="140" cy="105" r="48"/>
+    </g>
+  </g>
+
+  <!-- wordmark -->
+  <text x="390" y="312" font-family="Georgia, 'Iowan Old Style', 'Palatino Linotype', Palatino, serif" font-size="154" font-weight="600" fill="#f2ede5" letter-spacing="-5">PrAssisti</text>
+  <rect x="396" y="352" width="132" height="4" rx="2" fill="#e8b163"/>
+  <text x="396" y="404" font-family="'Avenir Next', 'Segoe UI', system-ui, sans-serif" font-size="23" fill="#b3a99b" letter-spacing="7">MOVIES · SERIES · OBSIDIAN · TMDB</text>
+
+  <!-- tira de filme na base -->
+  <g>
+    <rect x="0" y="500" width="1600" height="100" fill="#201d19"/>
+    <rect x="0" y="500" width="1600" height="2" fill="#363029"/>
+    <g fill="#171512">
+      <rect x="28" y="520" width="18" height="12" rx="3"/>
+      <rect x="28" y="568" width="18" height="12" rx="3"/>
+      <rect x="88" y="520" width="18" height="12" rx="3"/>
+      <rect x="88" y="568" width="18" height="12" rx="3"/>
+      <rect x="148" y="520" width="18" height="12" rx="3"/>
+      <rect x="148" y="568" width="18" height="12" rx="3"/>
+      <rect x="208" y="520" width="18" height="12" rx="3"/>
+      <rect x="208" y="568" width="18" height="12" rx="3"/>
+      <rect x="268" y="520" width="18" height="12" rx="3"/>
+      <rect x="268" y="568" width="18" height="12" rx="3"/>
+      <rect x="328" y="520" width="18" height="12" rx="3"/>
+      <rect x="328" y="568" width="18" height="12" rx="3"/>
+      <rect x="388" y="520" width="18" height="12" rx="3"/>
+      <rect x="388" y="568" width="18" height="12" rx="3"/>
+      <rect x="448" y="520" width="18" height="12" rx="3"/>
+      <rect x="448" y="568" width="18" height="12" rx="3"/>
+      <rect x="508" y="520" width="18" height="12" rx="3"/>
+      <rect x="508" y="568" width="18" height="12" rx="3"/>
+      <rect x="568" y="520" width="18" height="12" rx="3"/>
+      <rect x="568" y="568" width="18" height="12" rx="3"/>
+      <rect x="628" y="520" width="18" height="12" rx="3"/>
+      <rect x="628" y="568" width="18" height="12" rx="3"/>
+      <rect x="688" y="520" width="18" height="12" rx="3"/>
+      <rect x="688" y="568" width="18" height="12" rx="3"/>
+      <rect x="748" y="520" width="18" height="12" rx="3"/>
+      <rect x="748" y="568" width="18" height="12" rx="3"/>
+      <rect x="808" y="520" width="18" height="12" rx="3"/>
+      <rect x="808" y="568" width="18" height="12" rx="3"/>
+      <rect x="868" y="520" width="18" height="12" rx="3"/>
+      <rect x="868" y="568" width="18" height="12" rx="3"/>
+      <rect x="928" y="520" width="18" height="12" rx="3"/>
+      <rect x="928" y="568" width="18" height="12" rx="3"/>
+      <rect x="988" y="520" width="18" height="12" rx="3"/>
+      <rect x="988" y="568" width="18" height="12" rx="3"/>
+      <rect x="1048" y="520" width="18" height="12" rx="3"/>
+      <rect x="1048" y="568" width="18" height="12" rx="3"/>
+      <rect x="1108" y="520" width="18" height="12" rx="3"/>
+      <rect x="1108" y="568" width="18" height="12" rx="3"/>
+      <rect x="1168" y="520" width="18" height="12" rx="3"/>
+      <rect x="1168" y="568" width="18" height="12" rx="3"/>
+      <rect x="1228" y="520" width="18" height="12" rx="3"/>
+      <rect x="1228" y="568" width="18" height="12" rx="3"/>
+      <rect x="1288" y="520" width="18" height="12" rx="3"/>
+      <rect x="1288" y="568" width="18" height="12" rx="3"/>
+      <rect x="1348" y="520" width="18" height="12" rx="3"/>
+      <rect x="1348" y="568" width="18" height="12" rx="3"/>
+      <rect x="1408" y="520" width="18" height="12" rx="3"/>
+      <rect x="1408" y="568" width="18" height="12" rx="3"/>
+      <rect x="1468" y="520" width="18" height="12" rx="3"/>
+      <rect x="1468" y="568" width="18" height="12" rx="3"/>
+      <rect x="1528" y="520" width="18" height="12" rx="3"/>
+      <rect x="1528" y="568" width="18" height="12" rx="3"/>
+      <rect x="1588" y="520" width="18" height="12" rx="3"/>
+      <rect x="1588" y="568" width="18" height="12" rx="3"/>
+    </g>
+    <g fill="#2b2621">
+      <rect x="64" y="512" width="40" height="76" rx="3"/>
+      <rect x="124" y="512" width="40" height="76" rx="3"/>
+      <rect x="184" y="512" width="40" height="76" rx="3"/>
+      <rect x="244" y="512" width="40" height="76" rx="3"/>
+      <rect x="304" y="512" width="40" height="76" rx="3"/>
+      <rect x="364" y="512" width="40" height="76" rx="3"/>
+      <rect x="424" y="512" width="40" height="76" rx="3"/>
+      <rect x="484" y="512" width="40" height="76" rx="3"/>
+      <rect x="544" y="512" width="40" height="76" rx="3"/>
+      <rect x="604" y="512" width="40" height="76" rx="3"/>
+      <rect x="664" y="512" width="40" height="76" rx="3"/>
+      <rect x="724" y="512" width="40" height="76" rx="3"/>
+      <rect x="784" y="512" width="40" height="76" rx="3"/>
+      <rect x="844" y="512" width="40" height="76" rx="3"/>
+      <rect x="904" y="512" width="40" height="76" rx="3"/>
+      <rect x="964" y="512" width="40" height="76" rx="3"/>
+      <rect x="1024" y="512" width="40" height="76" rx="3"/>
+      <rect x="1084" y="512" width="40" height="76" rx="3"/>
+      <rect x="1144" y="512" width="40" height="76" rx="3"/>
+      <rect x="1204" y="512" width="40" height="76" rx="3"/>
+      <rect x="1264" y="512" width="40" height="76" rx="3"/>
+      <rect x="1324" y="512" width="40" height="76" rx="3"/>
+      <rect x="1384" y="512" width="40" height="76" rx="3"/>
+      <rect x="1444" y="512" width="40" height="76" rx="3"/>
+      <rect x="1504" y="512" width="40" height="76" rx="3"/>
+      <rect x="1564" y="512" width="40" height="76" rx="3"/>
+    </g>
+  </g>
+
+  <rect width="1600" height="600" filter="url(#grain)" opacity="0.55"/>
+</svg>
