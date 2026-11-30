@@ -1026,14 +1026,25 @@ func TestDefaultOrderAndRandom(t *testing.T) {
 		t.Fatalf("paginação = %v", got)
 	}
 
-	// sorteio com filtro de gênero: só sai Drama (Alpha ou Gamma).
+	// sorteio com filtro de gênero: só sai Drama e nunca o já assistido (Alpha).
 	for i := 0; i < 10; i++ {
 		m, err := store.Random(ctx, "pt-BR", 1, Filter{Genre: "Drama"})
 		if err != nil {
 			t.Fatalf("Random: %v", err)
 		}
-		if m.Title != "Alpha" && m.Title != "Gamma" {
-			t.Fatalf("sorteio saiu do filtro: %q", m.Title)
+		if m.Title != "Gamma" {
+			t.Fatalf("sorteio trouxe %q; Alpha (assistido) deveria ficar fora", m.Title)
+		}
+	}
+
+	// sem filtro também: assistidos ficam fora do "me surpreenda".
+	for i := 0; i < 20; i++ {
+		m, err := store.Random(ctx, "pt-BR", 1, Filter{})
+		if err != nil {
+			t.Fatalf("Random: %v", err)
+		}
+		if m.Title == "Alpha" {
+			t.Fatal("sorteio sem filtro trouxe um filme já assistido")
 		}
 	}
 

@@ -96,6 +96,11 @@ func (s *Store) List(ctx context.Context, locale string, userID int64, f Filter)
 // Random devolve uma obra sorteada entre as que casam com o filtro. É o "não
 // sei o que assistir": sorteio puro, mas nunca fora do filtro ativo.
 func (s *Store) Random(ctx context.Context, locale string, userID int64, f Filter) (Movie, error) {
+	// "Me surpreenda" é sobre o que falta ver: sem status explícito, já
+	// assistidos ficam fora do sorteio.
+	if f.Status == "" {
+		f.excludeWatched = true
+	}
 	f.Limit, f.Offset, f.Sort = 1, 0, "random"
 	query, args := f.ListQuery(locale, userID)
 	m, err := scanMovie(s.pool.QueryRow(ctx, query, args...))

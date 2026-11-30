@@ -130,6 +130,10 @@ type Filter struct {
 	Sort      string
 	Limit     int
 	Offset    int
+
+	// excludeWatched esconde já-assistidos. Interno: o "me surpreenda" liga
+	// isso quando ninguém escolheu um status, para não sortear algo já visto.
+	excludeWatched bool
 }
 
 const (
@@ -283,6 +287,9 @@ func (f Filter) ListQuery(locale string, userID int64) (string, []any) {
 	// Uma condição por tag: várias tags significam "tem todas" (AND).
 	for _, tag := range f.Tags {
 		add(tag, "EXISTS (SELECT 1 FROM movie_tags mt JOIN tags t ON t.id = mt.tag_id WHERE mt.movie_id = m.id AND unaccent(lower(t.name)) = unaccent(lower($%d)))")
+	}
+	if f.excludeWatched {
+		conds = append(conds, "("+StatusExpr+") <> 'watched'")
 	}
 
 	where := ""
