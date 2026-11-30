@@ -25,6 +25,7 @@
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white" alt="Docker Compose">
   <img src="https://img.shields.io/badge/PWA-instalável-e8b163" alt="PWA">
   <img src="https://img.shields.io/badge/i18n-pt--BR%20%2F%20en-b3a99b" alt="pt-BR / en">
+  <img src="https://img.shields.io/badge/license-AGPL--3.0-1f6feb" alt="AGPL-3.0">
 </p>
 
 ## Por que o PrAssisti
@@ -153,7 +154,7 @@ Issues e pull requests são bem-vindos. Mantenha as mudanças pequenas, rode os 
 
 ## Licença
 
-MIT. Veja [LICENSE](LICENSE).
+O PrAssisti é licenciado sob a [GNU Affero General Public License v3.0](LICENSE). Se você rodar uma versão modificada como serviço de rede, a AGPL exige oferecer o código correspondente.
 
 ---
 
