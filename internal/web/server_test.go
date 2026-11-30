@@ -579,6 +579,34 @@ func TestUpdateStateRedirectsToNewStatus(t *testing.T) {
 	}
 }
 
+func TestUpdateStateAcceptsMultipartForm(t *testing.T) {
+	fake := &fakeCatalog{}
+	srv := newServer(t, fake)
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	for key, value := range map[string]string{
+		"status": "dropped", "prev_status": "watching", "rating": "9", "review": "ótimo",
+	} {
+		if err := mw.WriteField(key, value); err != nil {
+			t.Fatalf("WriteField: %v", err)
+		}
+	}
+	mw.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "/movies/3/state", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	rec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(rec, req)
+
+	if fake.state.Status != "dropped" || fake.state.Rating != 9 || fake.state.Review != "ótimo" {
+		t.Fatalf("estado multipart = %+v", fake.state)
+	}
+	if loc := rec.Header().Get("Location"); loc != "/movies?flash=saved&status=dropped" {
+		t.Fatalf("Location = %q, want lista do novo status", loc)
+	}
+}
+
 func TestUpdateStateKeepsOriginWhenStatusUnchanged(t *testing.T) {
 	fake := &fakeCatalog{}
 	srv := newServer(t, fake)

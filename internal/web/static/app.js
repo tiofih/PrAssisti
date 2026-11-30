@@ -25,10 +25,15 @@ document.addEventListener('submit', async (event) => {
 
   event.preventDefault();
   try {
+    // URLSearchParams, não FormData: o servidor lê urlencoded no ParseForm.
+    // FormData vira multipart e os campos chegavam vazios (status virava
+    // planned, nota/resenha se perdiam).
+    const body = new URLSearchParams(new FormData(form));
     const res = await fetch(form.action, {
       method: 'POST',
-      body: new FormData(form),
+      body,
       credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     });
     if (!res.ok) {
       // Erro de validação: mostra a resposta do servidor sem reenviar.

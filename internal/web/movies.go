@@ -555,13 +555,34 @@ func (s *Server) deleteMovie(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/movies", http.StatusSeeOther)
 }
 
+// parseRequestForm lê urlencoded (form nativo) e multipart (fetch com
+// FormData, que o app.js usava antes). Sem o multipart, os campos chegavam
+// vazios e o estado virava planned silenciosamente.
+func parseRequestForm(r *http.Request) error {
+	if err := r.ParseForm(); err != nil {
+		return err
+	}
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		return nil
+	}
+	if err := r.ParseMultipartForm(0); err != nil {
+		return err
+	}
+	if r.MultipartForm != nil {
+		for key, values := range r.MultipartForm.Value {
+			r.Form[key] = append(r.Form[key], values...)
+		}
+	}
+	return nil
+}
+
 func (s *Server) updateState(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	if err := r.ParseForm(); err != nil {
+	if err := parseRequestForm(r); err != nil {
 		http.Error(w, s.bundle.T(s.locale(r), "err.form"), http.StatusBadRequest)
 		return
 	}
